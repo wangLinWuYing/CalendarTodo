@@ -2,6 +2,7 @@ import SwiftUI
 
 struct UpcomingTab: View {
     @EnvironmentObject var vm: AppViewModel
+    @EnvironmentObject var settings: AppSettings
     @State private var showMiniCalendar = true
     @State private var selectedDate: Date?
     @State private var showAddForDate = false
@@ -70,6 +71,10 @@ struct UpcomingTab: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.secondary)
                     }
+                }
+
+                if settings.worldClockEnabled {
+                    WorldClockStrip()
                 }
 
                 if showMiniCalendar {

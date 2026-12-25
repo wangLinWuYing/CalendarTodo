@@ -158,6 +158,14 @@ struct QuickVoiceTodoPanel: View {
                             .padding(.vertical, 4)
                             .background(p.color.opacity(0.1), in: Capsule())
                     }
+                    if let r = parsedDraft.recurrence, r != .none {
+                        Label(r.label(), systemImage: "arrow.2.squarepath")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.teal)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.teal.opacity(0.1), in: Capsule())
+                    }
                 }
             }
 
@@ -251,7 +259,8 @@ struct QuickVoiceTodoPanel: View {
         vm.addTodo(
             title: parsed.title,
             date: parsed.date ?? Date(),
-            priority: parsed.priority ?? .none
+            priority: parsed.priority ?? .none,
+            recurrence: parsed.recurrence ?? .none
         )
         draft = ""
         voice.transcript = ""

@@ -207,8 +207,12 @@ struct TodoDetailRow: View {
         return trimmed.isEmpty ? "未命名待办" : trimmed
     }
 
+    private var checklistEntries: [ChecklistEntry] {
+        NoteChecklistParser.parse(item.notes)
+    }
+
     private var notePreview: String {
-        item.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        NoteChecklistParser.plainNotes(excludingChecklistFrom: item.notes)
     }
 
     var body: some View {
@@ -228,6 +232,37 @@ struct TodoDetailRow: View {
                     .lineLimit(3)
                 if !notePreview.isEmpty {
                     Text(notePreview).font(.system(size: 13)).foregroundColor(.secondary).lineLimit(3)
+                }
+                if !checklistEntries.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(checklistEntries.prefix(4)) { entry in
+                            Button(action: {
+                                let updated = NoteChecklistParser.toggling(lineIndex: entry.lineIndex, in: item.notes)
+                                vm.updateTodo(
+                                    item,
+                                    title: item.title,
+                                    notes: updated,
+                                    date: item.date,
+                                    priority: item.priority,
+                                    listIdentifier: item.listIdentifier,
+                                    recurrence: item.recurrence
+                                )
+                            }) {
+                                HStack(spacing: 5) {
+                                    Image(systemName: entry.isChecked ? "checkmark.square.fill" : "square")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(entry.isChecked ? .accentColor : .secondary.opacity(0.6))
+                                    Text(entry.text)
+                                        .font(.system(size: 11))
+                                        .foregroundColor(entry.isChecked ? .secondary : .primary)
+                                        .strikethrough(entry.isChecked, color: .secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.top, 2)
                 }
                 HStack(spacing: 6) {
                     HStack(spacing: 3) {

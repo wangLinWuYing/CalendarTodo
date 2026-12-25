@@ -26,7 +26,10 @@ final class FocusTimerManager: ObservableObject {
     @Published var remainingSeconds: Int = 25 * 60
     @Published var isRunning: Bool = false
     @Published var didCompleteSession: Bool = false
+    @Published var isAmbientNoiseEnabled: Bool = false
     @Published var dailyStats: [String: FocusDayStats] = [:]
+
+    private let ambientNoise = AmbientNoiseGenerator()
 
     private let statsKey = "focus_daily_stats_v1"
     private let defaults: UserDefaults
@@ -99,12 +102,19 @@ final class FocusTimerManager: ObservableObject {
         startTicking()
     }
 
+    func toggleAmbientNoise() {
+        ambientNoise.toggle()
+        isAmbientNoiseEnabled = ambientNoise.isPlaying
+    }
+
     func togglePause() {
         guard isActive, !didCompleteSession else { return }
         if isRunning {
             timer?.invalidate()
             timer = nil
             isRunning = false
+            ambientNoise.stop()
+            isAmbientNoiseEnabled = false
         } else {
             isRunning = true
             startTicking()
@@ -114,6 +124,8 @@ final class FocusTimerManager: ObservableObject {
     func stop() {
         timer?.invalidate()
         timer = nil
+        ambientNoise.stop()
+        isAmbientNoiseEnabled = false
         isRunning = false
         didCompleteSession = false
         phase = .focus
@@ -145,6 +157,8 @@ final class FocusTimerManager: ObservableObject {
     private func completeSession() {
         timer?.invalidate()
         timer = nil
+        ambientNoise.stop()
+        isAmbientNoiseEnabled = false
         isRunning = false
         didCompleteSession = true
 

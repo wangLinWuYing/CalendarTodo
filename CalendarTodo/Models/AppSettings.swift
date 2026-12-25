@@ -120,6 +120,8 @@ final class AppSettings: ObservableObject {
         static let customMeetingDomains = "settings.customMeetingDomains"
         static let defaultFocusMinutes = "settings.defaultFocusMinutes"
         static let language = "settings.language"
+        static let worldClockEnabled = "settings.worldClockEnabled"
+        static let worldClockTimeZoneIDs = "settings.worldClockTimeZoneIDs"
     }
 
     private let defaults: UserDefaults
@@ -166,6 +168,12 @@ final class AppSettings: ObservableObject {
     @Published var language: AppLanguage {
         didSet { defaults.set(language.rawValue, forKey: Keys.language) }
     }
+    @Published var worldClockEnabled: Bool {
+        didSet { defaults.set(worldClockEnabled, forKey: Keys.worldClockEnabled) }
+    }
+    @Published var worldClockTimeZoneIDs: [String] {
+        didSet { defaults.set(worldClockTimeZoneIDs, forKey: Keys.worldClockTimeZoneIDs) }
+    }
     @Published var isPinned: Bool = false
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String = ""
@@ -187,6 +195,9 @@ final class AppSettings: ObservableObject {
         self.customMeetingDomains = userDefaults.string(forKey: Keys.customMeetingDomains) ?? ""
         self.defaultFocusMinutes = userDefaults.object(forKey: Keys.defaultFocusMinutes) as? Int ?? 25
         self.language = AppLanguage(rawValue: userDefaults.string(forKey: Keys.language) ?? "") ?? .system
+        self.worldClockEnabled = userDefaults.object(forKey: Keys.worldClockEnabled) as? Bool ?? false
+        self.worldClockTimeZoneIDs = userDefaults.stringArray(forKey: Keys.worldClockTimeZoneIDs)
+            ?? ["America/Los_Angeles", "Europe/London", "Asia/Tokyo"]
 
         if syncLoginItem {
             refreshLaunchAtLoginStatus()
@@ -198,6 +209,14 @@ final class AppSettings: ObservableObject {
             .components(separatedBy: CharacterSet(charactersIn: ",;\n "))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
             .filter { !$0.isEmpty }
+    }
+
+    func toggleWorldClockCity(_ tzID: String) {
+        if let idx = worldClockTimeZoneIDs.firstIndex(of: tzID) {
+            worldClockTimeZoneIDs.remove(at: idx)
+        } else if worldClockTimeZoneIDs.count < 4 {
+            worldClockTimeZoneIDs.append(tzID)
+        }
     }
 
     func isCalendarVisible(_ id: String) -> Bool {

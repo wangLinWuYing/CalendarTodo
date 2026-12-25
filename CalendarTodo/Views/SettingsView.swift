@@ -156,6 +156,28 @@ struct SettingsView: View {
                         }
                     }
 
+                    settingsGroup("世界时钟（多时区协作）") {
+                        Toggle("在「接下来」顶部显示世界时钟", isOn: $settings.worldClockEnabled)
+                            .font(.system(size: 12))
+
+                        if settings.worldClockEnabled {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 68), spacing: 6)], spacing: 6) {
+                                ForEach(WorldClockFormatter.availableCities, id: \.id) { city in
+                                    let selected = settings.worldClockTimeZoneIDs.contains(city.id)
+                                    Button(action: { settings.toggleWorldClockCity(city.id) }) {
+                                        Text(settings.language.isEnglish ? city.en : city.zh)
+                                            .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                                            .foregroundColor(selected ? .white : .secondary)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 5)
+                                            .background(selected ? Color.accentColor : Color.primary.opacity(0.06), in: Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                    }
+
                     settingsGroup("系统") {
                         Toggle("开机自动启动", isOn: Binding(
                             get: { settings.launchAtLogin },

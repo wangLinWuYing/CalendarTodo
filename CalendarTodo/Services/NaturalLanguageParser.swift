@@ -4,9 +4,17 @@ struct ParsedTodoDraft: Equatable {
     let title: String
     let date: Date?
     let priority: Priority?
+    let recurrence: RecurrenceRuleOption?
+
+    init(title: String, date: Date?, priority: Priority?, recurrence: RecurrenceRuleOption? = nil) {
+        self.title = title
+        self.date = date
+        self.priority = priority
+        self.recurrence = recurrence
+    }
 
     var hasMetadata: Bool {
-        date != nil || priority != nil
+        date != nil || priority != nil || (recurrence != nil && recurrence != RecurrenceRuleOption.none)
     }
 }
 
@@ -14,17 +22,18 @@ enum NaturalLanguageTodoParser {
     static func parse(_ input: String, referenceDate: Date = Date(), calendar: Calendar = .current) -> ParsedTodoDraft {
         var working = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !working.isEmpty else {
-            return ParsedTodoDraft(title: "", date: nil, priority: nil)
+            return ParsedTodoDraft(title: "", date: nil, priority: nil, recurrence: nil)
         }
 
         var detectedPriority: Priority?
+        var detectedRecurrence: RecurrenceRuleOption?
         var targetDay: Date?
         var defaultHour: Int?
         var explicitHour: Int?
         var explicitMinute: Int = 0
         var meridiem: String?
 
-        // 1. Priority markers
+        // 1. Priority markers (ZH + EN)
         let priorityPatterns: [(String, Priority)] = [
             ("(?i)(?:^|\\s)[!！](?:高|high|p1)(?=\\s|$)", .high),
             ("(?i)(?:^|\\s)[!！](?:中|med|medium|p2)(?=\\s|$)", .medium),
@@ -41,30 +50,60 @@ enum NaturalLanguageTodoParser {
             }
         }
 
+        // 2. Recurrence markers (ZH + EN)
+        let recurrencePatterns: [(String, RecurrenceRuleOption)] = [
+            ("(?i)(?:每个工作日|工作日|every\\s+weekday|weekdays)", .weekdays),
+            ("(?i)(?:每天|每日|every\\s+day|daily)", .daily),
+            ("(?i)(?:每月|every\\s+month|monthly)", .monthly),
+            ("(?i)(?:每周|每星期|every\\s+week|weekly)", .weekly)
+        ]
+        for (pattern, rule) in recurrencePatterns {
+            if let match = firstMatch(pattern, in: working) {
+                detectedRecurrence = rule
+                working = removing(match.range, from: working)
+                break
+            }
+        }
+
         let startOfToday = calendar.startOfDay(for: referenceDate)
 
-        // 2. Relative day words
-        let relativeDays: [(String, Int, Int?)] = [
-            ("大后天", 3, 9),
-            ("后天", 2, 9),
-            ("明早", 1, 9),
-            ("明晚", 1, 20),
-            ("明天", 1, 9),
-            ("今晚", 0, 21),
-            ("今天", 0, nil)
+        // 3. Relative day words (ZH + EN)
+        let relativeDays: [(String, Int, Int?, String?)] = [
+            ("大后天", 3, 9, nil),
+            ("后天", 2, 9, nil),
+            ("明早", 1, 9, "早"),
+            ("明晚", 1, 20, "晚"),
+            ("明天", 1, 9, nil),
+            ("今晚", 0, 21, "晚"),
+            ("今天", 0, nil, nil)
         ]
-        for (word, offset, defHour) in relativeDays {
+        for (word, offset, defHour, mer) in relativeDays {
             if let range = working.range(of: word) {
                 targetDay = calendar.date(byAdding: .day, value: offset, to: startOfToday)
                 defaultHour = defHour
-                if word == "明晚" || word == "今晚" { meridiem = "晚" }
-                if word == "明早" { meridiem = "早" }
+                if let mer { meridiem = mer }
                 working.removeSubrange(range)
                 break
             }
         }
 
-        // 3. Explicit M月d日/号 (if no relative day matched)
+        if targetDay == nil {
+            let enRelative: [(String, Int, Int?)] = [
+                ("(?i)\\btomorrow\\b", 1, 9),
+                ("(?i)\\btonight\\b", 0, 21),
+                ("(?i)\\btoday\\b", 0, nil)
+            ]
+            for (pattern, offset, defHour) in enRelative {
+                if let match = firstMatch(pattern, in: working) {
+                    targetDay = calendar.date(byAdding: .day, value: offset, to: startOfToday)
+                    defaultHour = defHour
+                    working = removing(match.range, from: working)
+                    break
+                }
+            }
+        }
+
+        // 4. Explicit M月d日/号
         if targetDay == nil, let match = firstMatch("(\\d{1,2})月(\\d{1,2})[日号]?", in: working),
            let mStr = substring(match.range(at: 1), in: working),
            let dStr = substring(match.range(at: 2), in: working),
@@ -83,7 +122,7 @@ enum NaturalLanguageTodoParser {
             }
         }
 
-        // 4. Weekday expressions (e.g. 下周五 / 周三 / 星期天)
+        // 5. Weekday expressions (ZH + EN)
         if targetDay == nil, let match = firstMatch("(下周|下星期|本周|这周|周|星期)([一二三四五六日天])", in: working),
            let prefix = substring(match.range(at: 1), in: working),
            let dayChar = substring(match.range(at: 2), in: working),
@@ -92,13 +131,31 @@ enum NaturalLanguageTodoParser {
             targetDay = resolveWeekday(targetWeekday, forceNextWeek: forceNextWeek, from: startOfToday, calendar: calendar)
             defaultHour = 9
             working = removing(match.range, from: working)
+        } else if targetDay == nil,
+                  let match = firstMatch("(?i)\\b(next\\s+)?(mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\\b", in: working),
+                  let dayWord = substring(match.range(at: 2), in: working),
+                  let targetWeekday = englishWeekdayNumber(for: dayWord) {
+            let forceNext = substring(match.range(at: 1), in: working) != nil
+            targetDay = resolveWeekday(targetWeekday, forceNextWeek: forceNext, from: startOfToday, calendar: calendar)
+            defaultHour = 9
+            working = removing(match.range, from: working)
         }
 
-        // 5. Time expressions: e.g. 下午3点半, 晚上8点15分, 14:30, 9点
-        if let match = firstMatch("(上午|早上|清晨|中午|下午|晚上|晚)?\\s*(\\d{1,2})[:：](\\d{2})", in: working),
-           let hStr = substring(match.range(at: 2), in: working),
-           let mStr = substring(match.range(at: 3), in: working),
-           let h = Int(hStr), let m = Int(mStr), (0...23).contains(h), (0...59).contains(m) {
+        // 6. Time expressions (EN 3pm / 3:30pm, 24h HH:mm, ZH 下午3点半)
+        if let match = firstMatch("(?i)\\b(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)\\b", in: working),
+           let hStr = substring(match.range(at: 1), in: working),
+           let ampm = substring(match.range(at: 3), in: working)?.lowercased(),
+           let rawH = Int(hStr), (1...12).contains(rawH) {
+            var h = rawH
+            if ampm == "pm" && h < 12 { h += 12 }
+            if ampm == "am" && h == 12 { h = 0 }
+            explicitHour = h
+            explicitMinute = Int(substring(match.range(at: 2), in: working) ?? "0") ?? 0
+            working = removing(match.range, from: working)
+        } else if let match = firstMatch("(上午|早上|清晨|中午|下午|晚上|晚)?\\s*(\\d{1,2})[:：](\\d{2})", in: working),
+                  let hStr = substring(match.range(at: 2), in: working),
+                  let mStr = substring(match.range(at: 3), in: working),
+                  let h = Int(hStr), let m = Int(mStr), (0...23).contains(h), (0...59).contains(m) {
             let period = substring(match.range(at: 1), in: working) ?? meridiem
             explicitHour = adjustedHour(h, period: period)
             explicitMinute = m
@@ -129,7 +186,7 @@ enum NaturalLanguageTodoParser {
             working = removing(match.range, from: working)
         }
 
-        // Compose final Date if any date or time cue was found
+        // Compose final Date
         var resolvedDate: Date?
         if targetDay != nil || explicitHour != nil || defaultHour != nil {
             let baseDay = targetDay ?? startOfToday
@@ -155,7 +212,8 @@ enum NaturalLanguageTodoParser {
         return ParsedTodoDraft(
             title: cleanedTitle.isEmpty ? input.trimmingCharacters(in: .whitespacesAndNewlines) : cleanedTitle,
             date: resolvedDate,
-            priority: detectedPriority
+            priority: detectedPriority,
+            recurrence: detectedRecurrence
         )
     }
 
@@ -184,9 +242,21 @@ enum NaturalLanguageTodoParser {
         }
     }
 
+    private static func englishWeekdayNumber(for word: String) -> Int? {
+        switch word.lowercased().prefix(3) {
+        case "sun": return 1
+        case "mon": return 2
+        case "tue": return 3
+        case "wed": return 4
+        case "thu": return 5
+        case "fri": return 6
+        case "sat": return 7
+        default: return nil
+        }
+    }
+
     private static func resolveWeekday(_ target: Int, forceNextWeek: Bool, from startOfToday: Date, calendar: Calendar) -> Date? {
         let current = calendar.component(.weekday, from: startOfToday)
-        // Compute Monday-based offset so "下周一" always lands in next calendar week
         let currentMon = (current + 5) % 7
         let targetMon = (target + 5) % 7
         var delta = targetMon - currentMon

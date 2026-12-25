@@ -419,6 +419,46 @@ final class CalendarTodoTests: XCTestCase {
         XCTAssertTrue(vm.calendarEvents.isEmpty)
     }
 
+    func testNoteChecklistBilingualNLPAndWorldClock() {
+        let notes = "说明行\n- [ ] 准备演示文稿\n- [x] 核对数据"
+        let items = NoteChecklistParser.parse(notes)
+        XCTAssertEqual(items.count, 2)
+        XCTAssertFalse(items[0].isChecked)
+        XCTAssertTrue(items[1].isChecked)
+        XCTAssertEqual(NoteChecklistParser.plainNotes(excludingChecklistFrom: notes), "说明行")
+
+        let toggled = NoteChecklistParser.toggling(lineIndex: items[0].lineIndex, in: notes)
+        XCTAssertTrue(NoteChecklistParser.parse(toggled)[0].isChecked)
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+        let ref = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 10, minute: 0))!
+
+        let enDraft = NaturalLanguageTodoParser.parse("tomorrow 3:30pm Review PR every week !high", referenceDate: ref, calendar: cal)
+        XCTAssertEqual(enDraft.title, "Review PR")
+        XCTAssertEqual(enDraft.priority, .high)
+        XCTAssertEqual(enDraft.recurrence, .weekly)
+        let enComps = cal.dateComponents([.day, .hour, .minute], from: enDraft.date!)
+        XCTAssertEqual(enComps.day, 26)
+        XCTAssertEqual(enComps.hour, 15)
+        XCTAssertEqual(enComps.minute, 30)
+
+        let zhRec = NaturalLanguageTodoParser.parse("工作日 9:30 晨会", referenceDate: ref, calendar: cal)
+        XCTAssertEqual(zhRec.recurrence, .weekdays)
+        XCTAssertEqual(zhRec.title, "晨会")
+
+        let clocks = WorldClockFormatter.entries(
+            timeZoneIDs: ["America/Los_Angeles", "Asia/Tokyo"],
+            referenceDate: ref,
+            localTimeZone: TimeZone(secondsFromGMT: 8 * 3600)!,
+            language: .zh
+        )
+        XCTAssertEqual(clocks.count, 2)
+        XCTAssertEqual(clocks[0].city, "旧金山")
+        XCTAssertEqual(clocks[1].city, "东京")
+        XCTAssertEqual(clocks[1].timeText, "11:00")
+    }
+
     @MainActor
     func testCaptureDocumentationScreenshotsIfRequested() throws {
         guard let outputDir = ProcessInfo.processInfo.environment["CALENDARTODO_SCREENSHOT_DIR"],

@@ -520,6 +520,19 @@ struct FocusTimerBanner: View {
                         .padding(.vertical, 4)
                         .background(Color.teal.opacity(0.14), in: Capsule())
                     } else if !focusTimer.didCompleteSession {
+                        Button(action: { focusTimer.toggleAmbientNoise() }) {
+                            Image(systemName: focusTimer.isAmbientNoiseEnabled ? "cloud.rain.fill" : "cloud.rain")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(focusTimer.isAmbientNoiseEnabled ? .blue : .secondary)
+                                .frame(width: 24, height: 24)
+                                .background(
+                                    (focusTimer.isAmbientNoiseEnabled ? Color.blue.opacity(0.16) : Color.primary.opacity(0.08)),
+                                    in: Circle()
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .help(focusTimer.isAmbientNoiseEnabled ? "关闭专注白噪音" : "开启专注雨声白噪音")
+
                         Button(action: { focusTimer.togglePause() }) {
                             Image(systemName: focusTimer.isRunning ? "pause.fill" : "play.fill")
                                 .font(.system(size: 10, weight: .semibold))

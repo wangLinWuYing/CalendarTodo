@@ -175,6 +175,9 @@ struct AddTodoView: View {
         if let p = draft.priority, p != .none {
             parts.append("\(p.label)优")
         }
+        if let r = draft.recurrence, r != .none {
+            parts.append(r.label())
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -182,6 +185,7 @@ struct AddTodoView: View {
         title = draft.title
         if let d = draft.date { date = d }
         if let p = draft.priority { priority = p }
+        if let r = draft.recurrence { recurrence = r }
     }
 
     private func submit() {
