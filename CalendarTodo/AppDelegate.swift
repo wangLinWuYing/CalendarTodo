@@ -34,8 +34,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.setActivationPolicy(.accessory)
 
-        let viewModel = AppViewModel()
         let appSettings = AppSettings()
+        let viewModel = AppViewModel(settings: appSettings)
         self.vm = viewModel
         self.settings = appSettings
 
@@ -72,10 +72,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func bindMenuBarAndHotKey(vm: AppViewModel, settings: AppSettings) {
-        Publishers.CombineLatest3(vm.$calendarEvents, vm.$todos, settings.$menuBarDisplayMode)
+        Publishers.CombineLatest4(vm.$calendarEvents, vm.$todos, settings.$menuBarDisplayMode, settings.$hiddenCalendarIDs)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] events, todos, mode in
-                self?.updateStatusBarTitle(events: events, todos: todos, mode: mode)
+            .sink { [weak self] _, todos, mode, _ in
+                self?.updateStatusBarTitle(events: vm.visibleCalendarEvents, todos: todos, mode: mode)
             }
             .store(in: &cancellables)
 
@@ -90,7 +90,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusBarTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             guard let self, let vm = self.vm, let settings = self.settings else { return }
-            self.updateStatusBarTitle(events: vm.calendarEvents, todos: vm.todos, mode: settings.menuBarDisplayMode)
+            self.updateStatusBarTitle(events: vm.visibleCalendarEvents, todos: vm.todos, mode: settings.menuBarDisplayMode)
         }
     }
 

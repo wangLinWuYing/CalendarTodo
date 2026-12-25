@@ -156,4 +156,68 @@ final class CalendarTodoTests: XCTestCase {
         XCTAssertEqual(MenuBarSummaryFormatter.title(mode: .nextEvent, events: [allDay, soon], todos: todos, now: base), " 15m 产品周会讨论")
         XCTAssertEqual(MenuBarSummaryFormatter.title(mode: .nextEvent, events: [ongoing, soon], todos: todos, now: base), " 进行中 站会")
     }
+
+    func testNaturalLanguageTodoParser() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+        // 2026-12-25 10:00 (Friday)
+        let ref = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 10, minute: 0))!
+
+        let d1 = NaturalLanguageTodoParser.parse("明天下午3点半 发周报 !高", referenceDate: ref, calendar: cal)
+        XCTAssertEqual(d1.title, "发周报")
+        XCTAssertEqual(d1.priority, .high)
+        let c1 = cal.dateComponents([.year, .month, .day, .hour, .minute], from: d1.date!)
+        XCTAssertEqual(c1.day, 26)
+        XCTAssertEqual(c1.hour, 15)
+        XCTAssertEqual(c1.minute, 30)
+
+        let d2 = NaturalLanguageTodoParser.parse("下周一 14:45 评审设计 !中", referenceDate: ref, calendar: cal)
+        XCTAssertEqual(d2.title, "评审设计")
+        XCTAssertEqual(d2.priority, .medium)
+        let c2 = cal.dateComponents([.year, .month, .day, .hour, .minute], from: d2.date!)
+        XCTAssertEqual(c2.day, 28)
+        XCTAssertEqual(c2.hour, 14)
+        XCTAssertEqual(c2.minute, 45)
+
+        let d3 = NaturalLanguageTodoParser.parse("买牛奶", referenceDate: ref, calendar: cal)
+        XCTAssertEqual(d3.title, "买牛奶")
+        XCTAssertNil(d3.date)
+        XCTAssertNil(d3.priority)
+    }
+
+    func testMeetingLinkExtractor() {
+        let tencent = CalendarEvent(
+            id: "1", title: "周会", startDate: Date(), endDate: Date().addingTimeInterval(3600),
+            isAllDay: false, calendar: "工作", notes: "请准时参加 https://meeting.tencent.com/dm/abc123"
+        )
+        let link1 = MeetingLinkExtractor.extract(from: tencent)
+        XCTAssertEqual(link1?.provider, "腾讯会议")
+        XCTAssertEqual(link1?.url.absoluteString, "https://meeting.tencent.com/dm/abc123")
+
+        let zoom = CalendarEvent(
+            id: "2", title: "Sync", startDate: Date(), endDate: Date().addingTimeInterval(3600),
+            isAllDay: false, calendar: "Work", url: URL(string: "https://us02web.zoom.us/j/123456789")
+        )
+        XCTAssertEqual(MeetingLinkExtractor.extract(from: zoom)?.provider, "Zoom")
+
+        let plain = CalendarEvent(
+            id: "3", title: "Docs", startDate: Date(), endDate: Date().addingTimeInterval(3600),
+            isAllDay: false, calendar: "Work", notes: "See https://example.com/doc"
+        )
+        XCTAssertNil(MeetingLinkExtractor.extract(from: plain))
+    }
+
+    func testHiddenCalendarFiltering() {
+        let appSettings = AppSettings(userDefaults: defaults, syncLoginItem: false)
+        let filteredVM = AppViewModel(userDefaults: defaults, autoSync: false, settings: appSettings)
+        let now = Date()
+        filteredVM.calendarEvents = [
+            CalendarEvent(id: "e1", title: "工作会议", startDate: now, endDate: now.addingTimeInterval(1800), isAllDay: false, calendar: "工作", calendarIdentifier: "cal-work"),
+            CalendarEvent(id: "e2", title: "节假日", startDate: now, endDate: now.addingTimeInterval(1800), isAllDay: true, calendar: "节假日", calendarIdentifier: "cal-holiday")
+        ]
+        XCTAssertEqual(filteredVM.eventsToday().count, 2)
+
+        appSettings.toggleCalendarVisibility("cal-holiday")
+        XCTAssertEqual(filteredVM.eventsToday().map(\.id), ["e1"])
+    }
 }

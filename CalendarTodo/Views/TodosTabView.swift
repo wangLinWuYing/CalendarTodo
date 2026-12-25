@@ -3,24 +3,30 @@ import SwiftUI
 struct TodosTab: View {
     @EnvironmentObject var vm: AppViewModel
     @State private var filter = 0
+    @State private var selectedListID: String?
     @State private var showAdd = false
     @State private var query = ""
     @FocusState private var searchFocused: Bool
 
     private var items: [TodoItem] {
-        let filtered: [TodoItem]
+        var filtered: [TodoItem]
         switch filter {
         case 1: filtered = vm.todosPending()
         case 2: filtered = vm.todosCompleted()
         case 3: filtered = vm.todosOverdue()
         default: filtered = vm.todos.sorted { $0.date < $1.date }
         }
+        if let selectedListID {
+            filtered = filtered.filter { $0.listIdentifier == selectedListID }
+        }
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return filtered
         }
         let text = query.lowercased()
         return filtered.filter {
-            $0.title.lowercased().contains(text) || $0.notes.lowercased().contains(text)
+            $0.title.lowercased().contains(text)
+            || $0.notes.lowercased().contains(text)
+            || ($0.listTitle?.lowercased().contains(text) ?? false)
         }
     }
 
@@ -45,6 +51,17 @@ struct TodosTab: View {
                             .frame(width: 34, height: 34)
                             .background(Color.accentColor.opacity(0.1), in: Circle())
                     }.buttonStyle(.plain).contentShape(Circle())
+                }
+
+                if vm.availableReminderLists.count > 1 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            listChip(title: "全部列表", id: nil)
+                            ForEach(vm.availableReminderLists) { list in
+                                listChip(title: list.title, id: list.id)
+                            }
+                        }
+                    }
                 }
 
                 HStack(spacing: 8) {
@@ -85,7 +102,7 @@ struct TodosTab: View {
             }
         }
         .sheet(isPresented: $showAdd) {
-            AddTodoView(isPresented: $showAdd).environmentObject(vm)
+            AddTodoView(isPresented: $showAdd, initialListID: selectedListID).environmentObject(vm)
         }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoPanelWillHide)) { _ in
             showAdd = false
@@ -97,6 +114,19 @@ struct TodosTab: View {
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoFocusSearch)) { _ in
             searchFocused = true
         }
+    }
+
+    private func listChip(title: String, id: String?) -> some View {
+        let active = selectedListID == id
+        return Button(action: { withAnimation { selectedListID = id } }) {
+            Text(title)
+                .font(.system(size: 11, weight: active ? .semibold : .regular))
+                .foregroundColor(active ? .accentColor : .secondary)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(active ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.05), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private var emptyDetail: String {

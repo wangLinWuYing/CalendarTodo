@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct SectionLabel: View {
@@ -36,8 +37,22 @@ struct TipStrip: View {
 
 struct EventRow: View {
     let event: CalendarEvent
+    @EnvironmentObject var vm: AppViewModel
+    @State private var isExpanded = false
+    @State private var createdFollowUp = false
+
+    private var meetingLink: MeetingLink? {
+        MeetingLinkExtractor.extract(from: event)
+    }
 
     private var timeText: String {
+        if event.isAllDay { return "全天" }
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return "\(f.string(from: event.startDate)) - \(f.string(from: event.endDate))"
+    }
+
+    private var compactTimeText: String {
         if event.isAllDay { return "全天" }
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
@@ -45,24 +60,90 @@ struct EventRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(event.color.map { Color($0) } ?? Color.accentColor)
-                .frame(width: 4, height: 42)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(event.title).font(.system(size: 14, weight: .medium)).lineLimit(1)
-                HStack(spacing: 4) {
-                    Text(timeText).font(.system(size: 12)).foregroundColor(.secondary)
-                    if !event.calendar.isEmpty {
-                        Text("·").foregroundColor(.secondary.opacity(0.5))
-                        Text(event.calendar).font(.system(size: 12)).foregroundColor(.secondary).lineLimit(1)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(event.color.map { Color($0) } ?? Color.accentColor)
+                    .frame(width: 4, height: 42)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(event.title)
+                        .font(.system(size: 14, weight: .medium))
+                        .lineLimit(isExpanded ? 3 : 1)
+                    HStack(spacing: 4) {
+                        Text(isExpanded ? timeText : compactTimeText)
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                        if !event.calendar.isEmpty {
+                            Text("·").foregroundColor(.secondary.opacity(0.5))
+                            Text(event.calendar)
+                                .font(.system(size: 12))
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                        }
                     }
                 }
+                Spacer(minLength: 4)
+
+                if let meetingLink {
+                    Button(action: { NSWorkspace.shared.open(meetingLink.url) }) {
+                        Label("入会", systemImage: "video.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Color.blue, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("打开 \(meetingLink.provider)")
+                }
             }
-            Spacer()
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !event.location.isEmpty {
+                        Label(event.location, systemImage: "mappin.and.ellipse")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                            .lineLimit(2)
+                    }
+                    if !event.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(event.notes.trimmingCharacters(in: .whitespacesAndNewlines))
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                            .lineLimit(4)
+                    }
+                    HStack(spacing: 8) {
+                        Button(action: {
+                            vm.addTodo(
+                                title: "跟进：\(event.title)",
+                                notes: event.location.isEmpty ? "" : "地点：\(event.location)",
+                                date: event.endDate
+                            )
+                            createdFollowUp = true
+                        }) {
+                            Label(createdFollowUp ? "已加入待办" : "生成跟进待办", systemImage: createdFollowUp ? "checkmark" : "plus.circle")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(createdFollowUp ? .green : .accentColor)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background((createdFollowUp ? Color.green : Color.accentColor).opacity(0.1), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(createdFollowUp)
+                    }
+                }
+                .padding(.leading, 14)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 14))
+        .background(Color.primary.opacity(isExpanded ? 0.055 : 0.035), in: RoundedRectangle(cornerRadius: 14))
+        .contentShape(RoundedRectangle(cornerRadius: 14))
+        .onTapGesture {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                isExpanded.toggle()
+            }
+        }
     }
 }
 
@@ -135,6 +216,15 @@ struct TodoDetailRow: View {
                         .foregroundColor(item.priority.color)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(item.priority.color.opacity(0.1), in: Capsule())
+                    }
+
+                    if let listTitle = item.listTitle, !listTitle.isEmpty {
+                        Text(listTitle)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(Color.primary.opacity(0.05), in: Capsule())
                     }
                 }
             }

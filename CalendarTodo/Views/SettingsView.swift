@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @EnvironmentObject var vm: AppViewModel
     @EnvironmentObject var settings: AppSettings
     @Binding var isPresented: Bool
 
@@ -105,6 +106,18 @@ struct SettingsView: View {
                             Text(settings.launchAtLoginError)
                                 .font(.system(size: 11))
                                 .foregroundColor(.red)
+                        }
+                    }
+
+                    if !vm.availableCalendars.isEmpty {
+                        settingsGroup("显示的日历") {
+                            ForEach(vm.availableCalendars) { cal in
+                                Toggle(cal.title, isOn: Binding(
+                                    get: { settings.isCalendarVisible(cal.id) },
+                                    set: { _ in settings.toggleCalendarVisibility(cal.id) }
+                                ))
+                                .font(.system(size: 12))
+                            }
                         }
                     }
 

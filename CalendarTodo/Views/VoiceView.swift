@@ -133,12 +133,33 @@ struct QuickVoiceTodoPanel: View {
                 }.buttonStyle(.plain).contentShape(Circle())
             }
 
-            Text("说一句待办内容或直接输入，添加后会加入今天。")
-                .font(.system(size: 13))
+            Text("支持自然语言时间与优先级，如“明天下午3点 开会 !高”。")
+                .font(.system(size: 12))
                 .foregroundColor(.secondary)
                 .lineLimit(1)
 
             transcriptBox
+
+            if parsedDraft.hasMetadata {
+                HStack(spacing: 6) {
+                    if let d = parsedDraft.date {
+                        Label(formatParsedDate(d), systemImage: "clock")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.accentColor)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.accentColor.opacity(0.1), in: Capsule())
+                    }
+                    if let p = parsedDraft.priority, p != .none {
+                        Label("\(p.label)优先级", systemImage: p.icon)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(p.color)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(p.color.opacity(0.1), in: Capsule())
+                    }
+                }
+            }
 
             if !voice.error.isEmpty {
                 Text(voice.error).font(.system(size: 11)).foregroundColor(.red)
@@ -192,6 +213,16 @@ struct QuickVoiceTodoPanel: View {
         draft.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var parsedDraft: ParsedTodoDraft {
+        NaturalLanguageTodoParser.parse(trimmedDraft)
+    }
+
+    private func formatParsedDate(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "M/d HH:mm"
+        return f.string(from: date)
+    }
+
     private var transcriptBox: some View {
         ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 10)
@@ -213,10 +244,15 @@ struct QuickVoiceTodoPanel: View {
     }
 
     private func submit() {
-        let title = trimmedDraft
-        guard !title.isEmpty else { return }
+        let raw = trimmedDraft
+        guard !raw.isEmpty else { return }
         voice.stop()
-        vm.addTodo(title: title)
+        let parsed = NaturalLanguageTodoParser.parse(raw)
+        vm.addTodo(
+            title: parsed.title,
+            date: parsed.date ?? Date(),
+            priority: parsed.priority ?? .none
+        )
         draft = ""
         voice.transcript = ""
         showPanel = false

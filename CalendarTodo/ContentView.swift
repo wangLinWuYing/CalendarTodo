@@ -84,6 +84,7 @@ struct ContentView: View {
         )
         .sheet(isPresented: $showSettings) {
             SettingsView(isPresented: $showSettings)
+                .environmentObject(vm)
                 .environmentObject(settings)
         }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoOpenSettings)) { _ in

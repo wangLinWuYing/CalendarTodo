@@ -36,6 +36,8 @@ enum CalendarAccessState {
 class AppViewModel: ObservableObject {
     @Published var todos: [TodoItem] = []
     @Published var calendarEvents: [CalendarEvent] = []
+    @Published var availableCalendars: [CalendarSourceInfo] = []
+    @Published var availableReminderLists: [ReminderListInfo] = []
     @Published var calendarAccess: CalendarAccessState = .unknown
     @Published var remindersAccess: CalendarAccessState = .unknown
     @Published var lastCalendarRefresh: Date?
@@ -44,6 +46,7 @@ class AppViewModel: ObservableObject {
 
     private let todosKey = "todos_data"
     private let userDefaults: UserDefaults
+    private weak var settings: AppSettings?
     private let eventStore = EKEventStore()
     private var storeObserver: NSObjectProtocol?
     private var dayChangeObserver: NSObjectProtocol?
@@ -51,8 +54,9 @@ class AppViewModel: ObservableObject {
     private var refreshDebounceWorkItem: DispatchWorkItem?
     private var midnightTimer: Timer?
 
-    init(userDefaults: UserDefaults = .standard, autoSync: Bool = true) {
+    init(userDefaults: UserDefaults = .standard, autoSync: Bool = true, settings: AppSettings? = nil) {
         self.userDefaults = userDefaults
+        self.settings = settings
         load()
         if autoSync {
             requestCalendarAccess()
@@ -160,28 +164,50 @@ class AppViewModel: ObservableObject {
 
     func fetchEvents() {
         let cal = Calendar.current
-        let start = cal.startOfDay(for: Date())
-        let end = cal.date(byAdding: .day, value: 30, to: start)!
+        let todayStart = cal.startOfDay(for: Date())
+        let start = cal.date(byAdding: .day, value: -30, to: todayStart)!
+        let end = cal.date(byAdding: .day, value: 90, to: todayStart)!
         let pred = eventStore.predicateForEvents(withStart: start, end: end, calendars: nil)
+
+        availableCalendars = eventStore.calendars(for: .event)
+            .map { CalendarSourceInfo(id: $0.calendarIdentifier, title: $0.title, colorHex: nil) }
+            .sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
+
         calendarEvents = eventStore.events(matching: pred).map {
             CalendarEvent(id: $0.eventIdentifier ?? UUID().uuidString,
                           title: $0.title ?? "(无标题)",
-                          startDate: $0.startDate, endDate: $0.endDate,
+                          startDate: $0.startDate,
+                          endDate: $0.endDate,
                           isAllDay: $0.isAllDay,
                           calendar: $0.calendar?.title ?? "",
-                          color: $0.calendar?.cgColor)
+                          calendarIdentifier: $0.calendar?.calendarIdentifier ?? "",
+                          color: $0.calendar?.cgColor,
+                          location: $0.location ?? "",
+                          notes: $0.notes ?? "",
+                          url: $0.url)
         }.sorted { $0.startDate < $1.startDate }
         calendarAccess = .granted
         lastCalendarRefresh = Date()
     }
 
-    func eventsToday() -> [CalendarEvent] {
-        let cal = Calendar.current
-        let todayStart = cal.startOfDay(for: Date())
-        let tomorrowStart = cal.date(byAdding: .day, value: 1, to: todayStart)!
-        return calendarEvents.filter { event in
-            cal.isDateInToday(event.startDate) || (event.startDate < tomorrowStart && event.endDate > todayStart)
+    var visibleCalendarEvents: [CalendarEvent] {
+        guard let hidden = settings?.hiddenCalendarIDs, !hidden.isEmpty else {
+            return calendarEvents
         }
+        return calendarEvents.filter { $0.calendarIdentifier.isEmpty || !hidden.contains($0.calendarIdentifier) }
+    }
+
+    func events(on date: Date) -> [CalendarEvent] {
+        let cal = Calendar.current
+        let dayStart = cal.startOfDay(for: date)
+        let nextDayStart = cal.date(byAdding: .day, value: 1, to: dayStart)!
+        return visibleCalendarEvents.filter { event in
+            cal.isDate(event.startDate, inSameDayAs: date) || (event.startDate < nextDayStart && event.endDate > dayStart)
+        }
+    }
+
+    func eventsToday() -> [CalendarEvent] {
+        events(on: Date())
     }
 
     func eventsUpcoming() -> [CalendarEvent] {
@@ -189,7 +215,7 @@ class AppViewModel: ObservableObject {
         let todayStart = cal.startOfDay(for: Date())
         let tomorrowStart = cal.date(byAdding: .day, value: 1, to: todayStart)!
         let weekEnd = cal.date(byAdding: .day, value: 8, to: todayStart)!
-        return calendarEvents.filter { $0.startDate >= tomorrowStart && $0.startDate < weekEnd }
+        return visibleCalendarEvents.filter { $0.startDate >= tomorrowStart && $0.startDate < weekEnd }
     }
 
     private func handleCalendarAccess(granted: Bool, error: Error?) {
@@ -243,9 +269,13 @@ class AppViewModel: ObservableObject {
     }
 
     private func fetchReminders() {
+        availableReminderLists = eventStore.calendars(for: .reminder)
+            .map { ReminderListInfo(id: $0.calendarIdentifier, title: $0.title) }
+            .sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
+
         let now = Date()
         let past = Calendar.current.date(byAdding: .day, value: -30, to: now)
-        let future = Calendar.current.date(byAdding: .day, value: 60, to: now)
+        let future = Calendar.current.date(byAdding: .day, value: 90, to: now)
         let incomplete = eventStore.predicateForIncompleteReminders(withDueDateStarting: nil, ending: future, calendars: nil)
         let completed = eventStore.predicateForCompletedReminders(withCompletionDateStarting: past, ending: now, calendars: nil)
 
@@ -282,9 +312,13 @@ class AppViewModel: ObservableObject {
 
     // MARK: - Todos
 
-    func todosToday() -> [TodoItem] {
-        todos.filter { Calendar.current.isDateInToday($0.date) }
+    func todos(on date: Date) -> [TodoItem] {
+        todos.filter { Calendar.current.isDate($0.date, inSameDayAs: date) }
             .sorted { $0.priority.rawValue > $1.priority.rawValue }
+    }
+
+    func todosToday() -> [TodoItem] {
+        todos(on: Date())
     }
 
     func todosPending() -> [TodoItem] {
@@ -309,27 +343,39 @@ class AppViewModel: ObservableObject {
             .sorted { $0.date < $1.date }
     }
 
-    func addTodo(title: String, notes: String = "", date: Date = Date(), priority: Priority = .none) {
-        var item = TodoItem(title: title, notes: notes, date: date, priority: priority)
-        if remindersAccessIsGranted, let reminder = makeReminder(title: title, notes: notes, date: date, priority: priority) {
+    func addTodo(title: String, notes: String = "", date: Date = Date(), priority: Priority = .none, listIdentifier: String? = nil) {
+        let listTitle = listIdentifier.flatMap { id in availableReminderLists.first(where: { $0.id == id })?.title }
+        var item = TodoItem(title: title, notes: notes, date: date, priority: priority, listIdentifier: listIdentifier, listTitle: listTitle)
+        if remindersAccessIsGranted, let reminder = makeReminder(title: title, notes: notes, date: date, priority: priority, listIdentifier: listIdentifier) {
             item.reminderIdentifier = reminder.calendarItemIdentifier
+            item.listIdentifier = reminder.calendar?.calendarIdentifier
+            item.listTitle = reminder.calendar?.title
         }
         todos.append(item)
         save()
     }
 
-    func updateTodo(_ item: TodoItem, title: String, notes: String, date: Date, priority: Priority) {
+    func updateTodo(_ item: TodoItem, title: String, notes: String, date: Date, priority: Priority, listIdentifier: String? = nil) {
         guard let i = todos.firstIndex(where: { $0.id == item.id }) else { return }
         todos[i].title = title
         todos[i].notes = notes
         todos[i].date = date
         todos[i].priority = priority
+        if let listIdentifier {
+            todos[i].listIdentifier = listIdentifier
+            todos[i].listTitle = availableReminderLists.first(where: { $0.id == listIdentifier })?.title ?? todos[i].listTitle
+        }
         if remindersAccessIsGranted {
             if let reminder = reminder(for: todos[i]) {
+                if let listIdentifier, let cal = eventStore.calendar(withIdentifier: listIdentifier) {
+                    reminder.calendar = cal
+                }
                 apply(title: title, notes: notes, date: date, priority: priority, completed: todos[i].isCompleted, to: reminder)
                 save(reminder: reminder)
-            } else if let reminder = makeReminder(title: title, notes: notes, date: date, priority: priority) {
+            } else if let reminder = makeReminder(title: title, notes: notes, date: date, priority: priority, listIdentifier: todos[i].listIdentifier) {
                 todos[i].reminderIdentifier = reminder.calendarItemIdentifier
+                todos[i].listIdentifier = reminder.calendar?.calendarIdentifier
+                todos[i].listTitle = reminder.calendar?.title
             }
         }
         save()
@@ -367,7 +413,9 @@ class AppViewModel: ObservableObject {
                         priority: priority(from: reminder.priority),
                         isCompleted: reminder.isCompleted,
                         createdAt: reminder.creationDate ?? Date(),
-                        reminderIdentifier: reminder.calendarItemIdentifier)
+                        reminderIdentifier: reminder.calendarItemIdentifier,
+                        listIdentifier: reminder.calendar?.calendarIdentifier,
+                        listTitle: reminder.calendar?.title)
     }
 
     private func reminderDate(_ reminder: EKReminder) -> Date {
@@ -377,8 +425,10 @@ class AppViewModel: ObservableObject {
             ?? Date()
     }
 
-    private func makeReminder(title: String, notes: String, date: Date, priority: Priority) -> EKReminder? {
-        guard let calendar = eventStore.defaultCalendarForNewReminders() else { return nil }
+    private func makeReminder(title: String, notes: String, date: Date, priority: Priority, listIdentifier: String? = nil) -> EKReminder? {
+        let targetCalendar = listIdentifier.flatMap { eventStore.calendar(withIdentifier: $0) }
+            ?? eventStore.defaultCalendarForNewReminders()
+        guard let calendar = targetCalendar else { return nil }
         let reminder = EKReminder(eventStore: eventStore)
         reminder.calendar = calendar
         apply(title: title, notes: notes, date: date, priority: priority, completed: false, to: reminder)

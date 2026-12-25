@@ -18,6 +18,8 @@ struct TodoItem: Identifiable, Codable {
     var isCompleted: Bool = false
     var createdAt: Date = Date()
     var reminderIdentifier: String?
+    var listIdentifier: String?
+    var listTitle: String?
 }
 
 struct CalendarEvent: Identifiable {
@@ -27,5 +29,46 @@ struct CalendarEvent: Identifiable {
     let endDate: Date
     let isAllDay: Bool
     let calendar: String
+    let calendarIdentifier: String
     let color: CGColor?
+    let location: String
+    let notes: String
+    let url: URL?
+
+    init(
+        id: String,
+        title: String,
+        startDate: Date,
+        endDate: Date,
+        isAllDay: Bool,
+        calendar: String,
+        calendarIdentifier: String = "",
+        color: CGColor? = nil,
+        location: String = "",
+        notes: String = "",
+        url: URL? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.startDate = startDate
+        self.endDate = endDate
+        self.isAllDay = isAllDay
+        self.calendar = calendar
+        self.calendarIdentifier = calendarIdentifier
+        self.color = color
+        self.location = location
+        self.notes = notes
+        self.url = url
+    }
+}
+
+struct CalendarSourceInfo: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let colorHex: String?
+}
+
+struct ReminderListInfo: Identifiable, Hashable {
+    let id: String
+    let title: String
 }

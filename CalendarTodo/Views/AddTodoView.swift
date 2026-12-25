@@ -7,24 +7,30 @@ struct AddTodoView: View {
     @State private var notes = ""
     @State private var date = Date()
     @State private var priority: Priority = .none
+    @State private var selectedListID: String?
     @FocusState private var focused: Bool
     private let editingItem: TodoItem?
 
-    init(isPresented: Binding<Bool>, item: TodoItem? = nil) {
+    init(isPresented: Binding<Bool>, item: TodoItem? = nil, initialDate: Date = Date(), initialListID: String? = nil) {
         _isPresented = isPresented
         editingItem = item
         _title = State(initialValue: item?.title ?? "")
         _notes = State(initialValue: item?.notes ?? "")
-        _date = State(initialValue: item?.date ?? Date())
+        _date = State(initialValue: item?.date ?? initialDate)
         _priority = State(initialValue: item?.priority ?? .none)
+        _selectedListID = State(initialValue: item?.listIdentifier ?? initialListID)
+    }
+
+    private var parsedPreview: ParsedTodoDraft {
+        NaturalLanguageTodoParser.parse(title)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 3) {
                 Text(editingItem == nil ? "新建事项" : "编辑事项")
                     .font(.system(size: 15, weight: .semibold))
-                Text("给事项一个时间，边栏会自动放进今天或接下来")
+                Text("支持输入如“明天下午3点 发周报 !高”自动解析")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
             }
@@ -45,7 +51,29 @@ struct AddTodoView: View {
                     .padding(5)
                     .focused($focused)
             }
-            .frame(height: 92)
+            .frame(height: 82)
+
+            if parsedPreview.hasMetadata {
+                HStack(spacing: 6) {
+                    Image(systemName: "wand.and.stars")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.accentColor)
+                    Text(parsedSummary(parsedPreview))
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    Button("应用") {
+                        applyParsed(parsedPreview)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.accentColor)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            }
 
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 9).fill(Color.primary.opacity(0.06))
@@ -61,12 +89,27 @@ struct AddTodoView: View {
                     .scrollContentBackground(.hidden)
                     .padding(5)
             }
-            .frame(height: 100)
+            .frame(height: 84)
 
             DatePicker("日期", selection: $date, displayedComponents: [.date, .hourAndMinute])
                 .font(.system(size: 13)).labelsHidden()
 
             QuickDateRow(date: $date)
+
+            if vm.availableReminderLists.count > 1 {
+                HStack {
+                    Text("列表").font(.system(size: 12)).foregroundColor(.secondary)
+                    Spacer()
+                    Picker("", selection: $selectedListID) {
+                        Text("默认列表").tag(String?.none)
+                        ForEach(vm.availableReminderLists) { list in
+                            Text(list.title).tag(Optional(list.id))
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 150)
+                }
+            }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("优先级").font(.system(size: 12)).foregroundColor(.secondary)
@@ -100,7 +143,7 @@ struct AddTodoView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 9)).disabled(trimmedTitle.isEmpty)
             }
         }
-        .padding(20).frame(width: 300)
+        .padding(20).frame(width: 312)
         .onAppear { focused = true }
     }
 
@@ -108,12 +151,31 @@ struct AddTodoView: View {
         title.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private func parsedSummary(_ draft: ParsedTodoDraft) -> String {
+        var parts: [String] = []
+        if let d = draft.date {
+            let f = DateFormatter()
+            f.dateFormat = "M/d HH:mm"
+            parts.append(f.string(from: d))
+        }
+        if let p = draft.priority, p != .none {
+            parts.append("\(p.label)优")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func applyParsed(_ draft: ParsedTodoDraft) {
+        title = draft.title
+        if let d = draft.date { date = d }
+        if let p = draft.priority { priority = p }
+    }
+
     private func submit() {
         let cleanNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if let editingItem {
-            vm.updateTodo(editingItem, title: trimmedTitle, notes: cleanNotes, date: date, priority: priority)
+            vm.updateTodo(editingItem, title: trimmedTitle, notes: cleanNotes, date: date, priority: priority, listIdentifier: selectedListID)
         } else {
-            vm.addTodo(title: trimmedTitle, notes: cleanNotes, date: date, priority: priority)
+            vm.addTodo(title: trimmedTitle, notes: cleanNotes, date: date, priority: priority, listIdentifier: selectedListID)
         }
         isPresented = false
     }

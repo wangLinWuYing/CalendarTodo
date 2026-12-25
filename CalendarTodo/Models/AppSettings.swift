@@ -113,6 +113,7 @@ final class AppSettings: ObservableObject {
         static let edgeHoverDelayMs = "settings.edgeHoverDelayMs"
         static let menuBarDisplayMode = "settings.menuBarDisplayMode"
         static let hotKeyPreset = "settings.hotKeyPreset"
+        static let hiddenCalendarIDs = "settings.hiddenCalendarIDs"
     }
 
     private let defaults: UserDefaults
@@ -138,6 +139,9 @@ final class AppSettings: ObservableObject {
     @Published var hotKeyPreset: HotKeyPreset {
         didSet { defaults.set(hotKeyPreset.rawValue, forKey: Keys.hotKeyPreset) }
     }
+    @Published var hiddenCalendarIDs: Set<String> {
+        didSet { defaults.set(Array(hiddenCalendarIDs), forKey: Keys.hiddenCalendarIDs) }
+    }
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String = ""
 
@@ -151,9 +155,22 @@ final class AppSettings: ObservableObject {
         self.edgeHoverDelayMs = userDefaults.object(forKey: Keys.edgeHoverDelayMs) as? Double ?? 0
         self.menuBarDisplayMode = MenuBarDisplayMode(rawValue: userDefaults.string(forKey: Keys.menuBarDisplayMode) ?? "") ?? .nextEvent
         self.hotKeyPreset = HotKeyPreset(rawValue: userDefaults.string(forKey: Keys.hotKeyPreset) ?? "") ?? .optionSpace
+        self.hiddenCalendarIDs = Set(userDefaults.stringArray(forKey: Keys.hiddenCalendarIDs) ?? [])
 
         if syncLoginItem {
             refreshLaunchAtLoginStatus()
+        }
+    }
+
+    func isCalendarVisible(_ id: String) -> Bool {
+        !hiddenCalendarIDs.contains(id)
+    }
+
+    func toggleCalendarVisibility(_ id: String) {
+        if hiddenCalendarIDs.contains(id) {
+            hiddenCalendarIDs.remove(id)
+        } else {
+            hiddenCalendarIDs.insert(id)
         }
     }
 
