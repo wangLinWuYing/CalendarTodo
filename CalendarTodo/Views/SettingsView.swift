@@ -49,39 +49,49 @@ struct SettingsView: View {
                         }
                     }
 
-                    settingsGroup("屏幕边缘侧边栏") {
-                        Toggle("启用边缘悬停滑出", isOn: $settings.edgeTriggerEnabled)
-                            .font(.system(size: 13))
+                    settingsGroup("窗口形态与屏幕边缘") {
+                        Picker("", selection: $settings.windowStyle) {
+                            ForEach(WindowPresentationStyle.allCases) { style in
+                                Text(style.label).tag(style)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
 
-                        HStack {
-                            Text("停靠边缘").font(.system(size: 12)).foregroundColor(.secondary)
-                            Spacer()
-                            Picker("", selection: $settings.panelEdge) {
-                                ForEach(PanelEdge.allCases) { edge in
-                                    Text(edge.label).tag(edge)
+                        if settings.windowStyle == .edgeSidebar {
+                            Toggle("启用边缘悬停滑出", isOn: $settings.edgeTriggerEnabled)
+                                .font(.system(size: 13))
+
+                            HStack {
+                                Text("停靠边缘").font(.system(size: 12)).foregroundColor(.secondary)
+                                Spacer()
+                                Picker("", selection: $settings.panelEdge) {
+                                    ForEach(PanelEdge.allCases) { edge in
+                                        Text(edge.label).tag(edge)
+                                    }
                                 }
+                                .pickerStyle(.segmented)
+                                .frame(width: 150)
                             }
-                            .pickerStyle(.segmented)
-                            .frame(width: 150)
-                        }
-                        .disabled(!settings.edgeTriggerEnabled)
-
-                        HStack {
-                            Text("悬停触发延迟").font(.system(size: 12)).foregroundColor(.secondary)
-                            Spacer()
-                            Picker("", selection: $settings.edgeHoverDelayMs) {
-                                Text("即时").tag(0.0)
-                                Text("150ms").tag(150.0)
-                                Text("300ms").tag(300.0)
-                            }
-                            .pickerStyle(.segmented)
-                            .frame(width: 165)
-                        }
-                        .disabled(!settings.edgeTriggerEnabled)
-
-                        Toggle("全屏应用时暂停边缘触发", isOn: $settings.pauseEdgeInFullscreen)
-                            .font(.system(size: 13))
                             .disabled(!settings.edgeTriggerEnabled)
+
+                            HStack {
+                                Text("悬停触发延迟").font(.system(size: 12)).foregroundColor(.secondary)
+                                Spacer()
+                                Picker("", selection: $settings.edgeHoverDelayMs) {
+                                    Text("即时").tag(0.0)
+                                    Text("150ms").tag(150.0)
+                                    Text("300ms").tag(300.0)
+                                }
+                                .pickerStyle(.segmented)
+                                .frame(width: 165)
+                            }
+                            .disabled(!settings.edgeTriggerEnabled)
+
+                            Toggle("全屏应用时暂停边缘触发", isOn: $settings.pauseEdgeInFullscreen)
+                                .font(.system(size: 13))
+                                .disabled(!settings.edgeTriggerEnabled)
+                        }
                     }
 
                     settingsGroup("快捷键与菜单栏") {
@@ -174,6 +184,35 @@ struct SettingsView: View {
                                     }
                                     .buttonStyle(.plain)
                                 }
+                            }
+                        }
+                    }
+
+                    settingsGroup("效率全家桶联动") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("MarkWrite 周报导出目录")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                            HStack(spacing: 6) {
+                                TextField("~/Documents/MarkWrite", text: $settings.markWriteExportFolder)
+                                    .textFieldStyle(.plain)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .padding(7)
+                                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+                                Button("选择") {
+                                    pickMarkWriteFolder()
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.accentColor)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 6)
+                                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
+                            }
+
+                            HStack(spacing: 8) {
+                                suiteStatusPill("ActivityLogger", connected: SuiteBridge.loadActivityLoggerSnapshot() != nil)
+                                suiteStatusPill("ClipStack", connected: FileManager.default.fileExists(atPath: SuiteBridge.defaultClipStackURL.path))
                             }
                         }
                     }
@@ -294,6 +333,31 @@ struct SettingsView: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
+        }
+    }
+
+    private func suiteStatusPill(_ name: String, connected: Bool) -> some View {
+        HStack(spacing: 4) {
+            Circle()
+                .fill(connected ? Color.green : Color.secondary.opacity(0.4))
+                .frame(width: 6, height: 6)
+            Text(connected ? "\(name) 已联动" : "\(name) 未检测到快照")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundColor(connected ? .primary : .secondary)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Color.primary.opacity(0.05), in: Capsule())
+    }
+
+    private func pickMarkWriteFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            settings.markWriteExportFolder = url.path
         }
     }
 }

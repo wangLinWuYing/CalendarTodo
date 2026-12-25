@@ -45,10 +45,21 @@ struct TodosTab: View {
                         }.buttonStyle(.plain)
                     }
                     Spacer()
+                    Button(action: importFromClipboard) {
+                        Image(systemName: "doc.on.clipboard")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.secondary)
+                            .frame(width: 32, height: 32)
+                            .background(Color.primary.opacity(0.07), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .contentShape(Circle())
+                    .help("从剪贴板 / ClipStack 一键转为待办")
+
                     Button(action: { showAdd = true }) {
                         Image(systemName: "plus").font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.accentColor)
-                            .frame(width: 34, height: 34)
+                            .frame(width: 32, height: 32)
                             .background(Color.accentColor.opacity(0.1), in: Circle())
                     }.buttonStyle(.plain).contentShape(Circle())
                 }
@@ -113,6 +124,20 @@ struct TodosTab: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoFocusSearch)) { _ in
             searchFocused = true
+        }
+    }
+
+    private func importFromClipboard() {
+        guard let raw = SuiteBridge.loadLatestClipText() else { return }
+        let parsed = NaturalLanguageTodoParser.parse(raw)
+        withAnimation {
+            vm.addTodo(
+                title: parsed.title,
+                date: parsed.date ?? Date(),
+                priority: parsed.priority ?? .none,
+                listIdentifier: selectedListID,
+                recurrence: parsed.recurrence ?? .none
+            )
         }
     }
 

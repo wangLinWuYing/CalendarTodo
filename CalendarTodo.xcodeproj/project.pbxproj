@@ -44,6 +44,8 @@
 		B038 /* NoteChecklistParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A038 /* NoteChecklistParser.swift */; };
 		B039 /* AmbientNoiseGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A039 /* AmbientNoiseGenerator.swift */; };
 		B040 /* WorldClockStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = A040 /* WorldClockStrip.swift */; };
+		B041 /* SmartGapAdvisor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A041 /* SmartGapAdvisor.swift */; };
+		B042 /* SuiteBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A042 /* SuiteBridge.swift */; };
 		B101 /* CalendarTodoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A101 /* CalendarTodoTests.swift */; };
 		B201 /* CalendarTodoWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A201 /* CalendarTodoWidget.swift */; };
 		B202 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A024 /* WidgetSnapshot.swift */; };
@@ -120,6 +122,8 @@
 		A038 /* NoteChecklistParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteChecklistParser.swift; sourceTree = "<group>"; };
 		A039 /* AmbientNoiseGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmbientNoiseGenerator.swift; sourceTree = "<group>"; };
 		A040 /* WorldClockStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldClockStrip.swift; sourceTree = "<group>"; };
+		A041 /* SmartGapAdvisor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartGapAdvisor.swift; sourceTree = "<group>"; };
+		A042 /* SuiteBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuiteBridge.swift; sourceTree = "<group>"; };
 		A101 /* CalendarTodoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarTodoTests.swift; sourceTree = "<group>"; };
 		A201 /* CalendarTodoWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarTodoWidget.swift; sourceTree = "<group>"; };
 		A202 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -232,6 +236,8 @@
 				A035,
 				A038,
 				A039,
+				A041,
+				A042,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -410,6 +416,8 @@
 				B038,
 				B039,
 				B040,
+				B041,
+				B042,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -570,7 +578,7 @@
 				CODE_SIGN_ENTITLEMENTS = "";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -585,7 +593,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 2.2.0;
+				MARKETING_VERSION = 3.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -601,7 +609,7 @@
 				CODE_SIGN_ENTITLEMENTS = "";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -616,7 +624,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 2.2.0;
+				MARKETING_VERSION = 3.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -629,10 +637,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 2.2.0;
+				MARKETING_VERSION = 3.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodoTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -645,10 +653,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 2.2.0;
+				MARKETING_VERSION = 3.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodoTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -661,7 +669,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -672,7 +680,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 2.2.0;
+				MARKETING_VERSION = 3.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodo.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -686,7 +694,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -697,7 +705,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 2.2.0;
+				MARKETING_VERSION = 3.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodo.Widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

@@ -6,7 +6,11 @@ struct InsightsView: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var focusTimer: FocusTimerManager
     @Binding var isPresented: Bool
+    var previewActivitySnapshot: ActivityLoggerBridgeSnapshot? = nil
+
     @State private var copiedWeekly = false
+    @State private var exportedMarkWrite = false
+    @State private var exportError = ""
 
     private var lang: AppLanguage { settings.language }
 
@@ -17,6 +21,10 @@ struct InsightsView: View {
             focusDailyStats: focusTimer.dailyStats,
             language: lang
         )
+    }
+
+    private var activitySnapshot: ActivityLoggerBridgeSnapshot? {
+        previewActivitySnapshot ?? SuiteBridge.loadActivityLoggerSnapshot()
     }
 
     private var maxMinutes: Int {
@@ -80,8 +88,8 @@ struct InsightsView: View {
                 HStack(alignment: .bottom, spacing: 10) {
                     ForEach(insights.days) { day in
                         VStack(spacing: 5) {
-                            let meetingH = CGFloat(day.meetingMinutes) / CGFloat(maxMinutes) * 86
-                            let focusH = CGFloat(day.focusMinutes) / CGFloat(maxMinutes) * 86
+                            let meetingH = CGFloat(day.meetingMinutes) / CGFloat(maxMinutes) * 84
+                            let focusH = CGFloat(day.focusMinutes) / CGFloat(maxMinutes) * 84
                             VStack(spacing: 2) {
                                 Spacer(minLength: 0)
                                 if day.focusMinutes > 0 {
@@ -100,7 +108,7 @@ struct InsightsView: View {
                                         .frame(height: 4)
                                 }
                             }
-                            .frame(height: 92)
+                            .frame(height: 88)
 
                             Text(day.weekdayLabel)
                                 .font(.system(size: 10, weight: .medium))
@@ -117,33 +125,82 @@ struct InsightsView: View {
             .padding(14)
             .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
 
-            HStack {
-                if let busiest = insights.busiestDay, (busiest.meetingMinutes + busiest.focusMinutes) > 0 {
-                    Text(L10n.t(
-                        "最充实的一天：\(busiest.weekdayLabel)（\(TimeInsightsAnalyzer.formatDuration(busiest.meetingMinutes + busiest.focusMinutes, language: lang))）",
-                        "Busiest day: \(busiest.weekdayLabel) (\(TimeInsightsAnalyzer.formatDuration(busiest.meetingMinutes + busiest.focusMinutes, language: lang)))",
-                        language: lang
-                    ))
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
+            if let activity = activitySnapshot {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "waveform.path.ecg")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.indigo)
+                        Text(L10n.t("ActivityLogger 实际投入联动", "ActivityLogger Live Overlay", language: lang))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.indigo)
+                        Spacer()
+                        Text(L10n.t(
+                            "7 天活跃 \(TimeInsightsAnalyzer.formatDuration(activity.total7DayActiveMinutes, language: lang))",
+                            "7d active \(TimeInsightsAnalyzer.formatDuration(activity.total7DayActiveMinutes, language: lang))",
+                            language: lang
+                        ))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.secondary)
+                    }
+
+                    HStack(spacing: 6) {
+                        Text(L10n.t(
+                            "深度块 \(activity.focusBlockCount) 次 · \(TimeInsightsAnalyzer.formatDuration(activity.focusMinutes, language: lang))",
+                            "\(activity.focusBlockCount) focus blocks · \(TimeInsightsAnalyzer.formatDuration(activity.focusMinutes, language: lang))",
+                            language: lang
+                        ))
+                        .font(.system(size: 11))
+                        .foregroundColor(.primary.opacity(0.85))
+                        Spacer()
+                        ForEach(activity.topCategories.prefix(2), id: \.name) { cat in
+                            Text(cat.name)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundColor(.indigo)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.indigo.opacity(0.12), in: Capsule())
+                        }
+                    }
                 }
-                Spacer()
+                .padding(11)
+                .background(Color.indigo.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+            }
+
+            if !exportError.isEmpty {
+                Text(exportError).font(.system(size: 10)).foregroundColor(.red)
+            }
+
+            HStack(spacing: 8) {
                 Button(action: copyWeeklyMarkdown) {
                     Label(
-                        copiedWeekly ? L10n.t("已复制周报", "Copied!", language: lang) : L10n.t("复制周报 Markdown", "Copy Weekly MD", language: lang),
+                        copiedWeekly ? L10n.t("已复制周报", "Copied!", language: lang) : L10n.t("复制周报 MD", "Copy Weekly", language: lang),
                         systemImage: copiedWeekly ? "checkmark" : "doc.on.doc"
                     )
                     .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(copiedWeekly ? .green : .accentColor)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background((copiedWeekly ? Color.green : Color.accentColor).opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button(action: exportToMarkWrite) {
+                    Label(
+                        exportedMarkWrite ? L10n.t("已写入 MarkWrite", "Saved to MarkWrite", language: lang) : L10n.t("导出到 MarkWrite", "Export MarkWrite", language: lang),
+                        systemImage: exportedMarkWrite ? "checkmark" : "square.and.arrow.up"
+                    )
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(copiedWeekly ? Color.green : Color.accentColor, in: Capsule())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(exportedMarkWrite ? Color.green : Color.accentColor, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(18)
-        .frame(width: 344)
+        .frame(width: 356)
     }
 
     private func kpiCard(title: String, value: String, color: Color, icon: String) -> some View {
@@ -178,6 +235,23 @@ struct InsightsView: View {
         withAnimation { copiedWeekly = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
             withAnimation { copiedWeekly = false }
+        }
+    }
+
+    private func exportToMarkWrite() {
+        exportError = ""
+        let md = ReportExporter.weeklyMarkdown(insights: insights, language: lang)
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd"
+        let name = "CalendarTodo-周报-\(df.string(from: Date())).md"
+        do {
+            _ = try SuiteBridge.exportMarkdown(content: md, fileName: name, toFolder: settings.markWriteExportFolder)
+            withAnimation { exportedMarkWrite = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                withAnimation { exportedMarkWrite = false }
+            }
+        } catch {
+            exportError = "导出失败：\(error.localizedDescription)"
         }
     }
 }

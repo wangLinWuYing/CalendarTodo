@@ -459,6 +459,69 @@ final class CalendarTodoTests: XCTestCase {
         XCTAssertEqual(clocks[1].timeText, "11:00")
     }
 
+    func testSmartGapAdvisorAndSuiteBridge() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+        let ref = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 10, minute: 0))!
+        let m1Start = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 10, minute: 0))!
+        let m1End = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 11, minute: 0))!
+        let m2Start = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 11, minute: 45))!
+        let m2End = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 12, minute: 30))!
+
+        let events = [
+            CalendarEvent(id: "g1", title: "早会", startDate: m1Start, endDate: m1End, isAllDay: false, calendar: "工作"),
+            CalendarEvent(id: "g2", title: "同步会", startDate: m2Start, endDate: m2End, isAllDay: false, calendar: "工作")
+        ]
+        let todos = [
+            TodoItem(title: "低优杂项", date: ref, priority: .low),
+            TodoItem(title: "写季度复盘", date: ref, priority: .high)
+        ]
+
+        let rec = SmartGapAdvisor.recommend(events: events, todos: todos, now: ref, calendar: cal)
+        XCTAssertNotNil(rec)
+        XCTAssertEqual(rec?.todo.title, "写季度复盘")
+        XCTAssertEqual(rec?.gapMinutes, 45)
+        XCTAssertEqual(rec?.suggestedMinutes, 30)
+
+        // ActivityLogger snapshot decode
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("suite-bridge-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let activityJSON = """
+        {
+          "version": 1,
+          "updatedAt": "2026-12-25T12:00:00Z",
+          "today": "2026-12-25",
+          "operations": 420,
+          "activeSeconds": 7200,
+          "focusBlockCount": 5,
+          "focusSeconds": 10800,
+          "topCategories": [{"name": "编码", "operations": 300, "activeSeconds": 5400}],
+          "last7Days": [{"day": "2026-12-25", "operations": 420, "activeSeconds": 14400}]
+        }
+        """
+        let activityFile = tmpDir.appendingPathComponent("activity.json")
+        try activityJSON.write(to: activityFile, atomically: true, encoding: .utf8)
+        let loadedActivity = SuiteBridge.loadActivityLoggerSnapshot(from: activityFile)
+        XCTAssertEqual(loadedActivity?.total7DayActiveMinutes, 240)
+        XCTAssertEqual(loadedActivity?.focusMinutes, 180)
+        XCTAssertEqual(loadedActivity?.topCategories.first?.name, "编码")
+
+        // ClipStack snapshot fallback
+        let clipJSON = """
+        {"items":[{"kindRaw":"text","preview":"明天下午3点 发周报 !高","alias":null}]}
+        """
+        let clipFile = tmpDir.appendingPathComponent("clip.json")
+        try clipJSON.write(to: clipFile, atomically: true, encoding: .utf8)
+        let clipText = SuiteBridge.loadLatestClipText(clipStackURL: clipFile, fallbackPasteboard: nil)
+        XCTAssertEqual(clipText, "明天下午3点 发周报 !高")
+
+        // MarkWrite Markdown export
+        let exported = try SuiteBridge.exportMarkdown(content: "# Weekly", fileName: "weekly.md", toFolder: tmpDir.path)
+        XCTAssertEqual(try String(contentsOf: exported, encoding: .utf8), "# Weekly")
+    }
+
     @MainActor
     func testCaptureDocumentationScreenshotsIfRequested() throws {
         guard let outputDir = ProcessInfo.processInfo.environment["CALENDARTODO_SCREENSHOT_DIR"],
@@ -516,7 +579,7 @@ final class CalendarTodoTests: XCTestCase {
             )
         ]
         mockVM.todos = [
-            TodoItem(title: "完成 CalendarTodo v2.0 发布说明", notes: "补充双语文档与截图", date: t18, priority: .high, isCompleted: false, listTitle: "工作", recurrence: .weekly),
+            TodoItem(title: "完成 CalendarTodo v3.0 发布说明", notes: "- [x] 核对截图\n- [ ] 同步周报到 MarkWrite", date: t18, priority: .high, isCompleted: false, listTitle: "工作", recurrence: .weekly),
             TodoItem(title: "整理桌面小组件交互反馈", date: t1230, priority: .medium, isCompleted: false, listTitle: "产品"),
             TodoItem(title: "核对本周会议纪要", date: t10, priority: .low, isCompleted: true, listTitle: "工作"),
             TodoItem(title: "修复图标 Info.plist", date: prevDay1, priority: .medium, isCompleted: true, listTitle: "工作"),
@@ -629,9 +692,25 @@ final class CalendarTodoTests: XCTestCase {
         .environment(\.colorScheme, .dark)
         try renderPNG(darkView, to: dirURL.appendingPathComponent("timeline-dark.png"))
 
-        // 3. 7-Day Time Insights
+        // 3. 7-Day Time Insights (with ActivityLogger Suite Overlay + MarkWrite Export)
         mockSettings.appearanceMode = .light
-        let insightsView = InsightsView(isPresented: .constant(true))
+        let mockActivity = ActivityLoggerBridgeSnapshot(
+            version: 1,
+            updatedAt: "2026-12-25T20:00:00Z",
+            today: todayKey,
+            operations: 1280,
+            activeSeconds: 18600,
+            focusBlockCount: 9,
+            focusSeconds: 21600,
+            topCategories: [
+                .init(name: "编码", operations: 780, activeSeconds: 12600),
+                .init(name: "文档", operations: 320, activeSeconds: 4200)
+            ],
+            last7Days: [
+                .init(day: todayKey, operations: 1280, activeSeconds: 75600)
+            ]
+        )
+        let insightsView = InsightsView(isPresented: .constant(true), previewActivitySnapshot: mockActivity)
             .environmentObject(mockVM)
             .environmentObject(mockSettings)
             .environmentObject(mockTimer)

@@ -56,6 +56,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         panelController = EdgePanelController(vm: viewModel, settings: appSettings, focusTimer: timerManager)
+        panelController?.setStatusAnchorButton(statusItem?.button)
         meetingAlertController = MeetingAlertController(vm: viewModel, settings: appSettings)
         bindMenuBarAndHotKey(vm: viewModel, settings: appSettings, focusTimer: timerManager)
 

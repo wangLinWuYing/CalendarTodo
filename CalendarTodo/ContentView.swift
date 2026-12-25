@@ -281,11 +281,13 @@ struct ContentView: View {
         let lang = settings.language
         return [
             PaletteAction(id: "new_todo", title: L10n.t("新建待办", "New Todo", language: lang), subtitle: L10n.t("支持自然语言时间解析", "Supports natural language dates", language: lang), icon: "plus.circle.fill", shortcut: "⌘N", keywords: ["todo", "add", "待办", "新建"]),
+            PaletteAction(id: "clip_to_todo", title: L10n.t("剪贴板 / ClipStack 转待办", "Clipboard / ClipStack to Todo", language: lang), subtitle: L10n.t("读取最新剪贴内容并解析时间", "Import latest clip with NLP", language: lang), icon: "doc.on.clipboard", shortcut: "", keywords: ["clipstack", "clipboard", "paste", "剪贴板"]),
             PaletteAction(id: "new_event", title: L10n.t("新建系统日程", "New Calendar Event", language: lang), subtitle: L10n.t("写入 Apple 日历", "Save to Apple Calendar", language: lang), icon: "calendar.badge.plus", shortcut: "", keywords: ["event", "calendar", "日程", "会议"]),
             PaletteAction(id: "focus_next", title: L10n.t("开始专注下一个待办", "Focus Next Todo", language: lang), subtitle: L10n.t("启动 \(settings.defaultFocusMinutes) 分钟番茄钟", "Start \(settings.defaultFocusMinutes)m Pomodoro", language: lang), icon: "timer", shortcut: "", keywords: ["focus", "pomodoro", "专注", "番茄"]),
             PaletteAction(id: "postpone_overdue", title: L10n.t("顺延全部逾期待办到今天", "Move Overdue to Today", language: lang), subtitle: L10n.t("批量调整过期事项", "Reschedule all overdue todos", language: lang), icon: "arrow.uturn.forward", shortcut: "", keywords: ["overdue", "postpone", "逾期", "顺延"]),
             PaletteAction(id: "copy_daily", title: L10n.t("复制今日 Markdown 日报", "Copy Daily Markdown Report", language: lang), subtitle: L10n.t("含已完成、待办与专注时长", "Completed, pending & focus", language: lang), icon: "doc.on.doc", shortcut: "", keywords: ["report", "daily", "markdown", "日报"]),
             PaletteAction(id: "copy_weekly", title: L10n.t("复制 7 天 Markdown 周报", "Copy Weekly Markdown Report", language: lang), subtitle: L10n.t("近 7 天会议与专注统计", "7-day meetings & focus summary", language: lang), icon: "doc.text", shortcut: "", keywords: ["weekly", "report", "周报"]),
+            PaletteAction(id: "export_markwrite", title: L10n.t("导出周报到 MarkWrite 目录", "Export Weekly Report to MarkWrite", language: lang), subtitle: settings.markWriteExportFolder, icon: "square.and.arrow.up", shortcut: "", keywords: ["markwrite", "export", "markdown", "导出"]),
             PaletteAction(id: "open_insights", title: L10n.t("打开 7 天时间洞察", "Open 7-Day Time Insights", language: lang), subtitle: L10n.t("会议 vs 专注柱状图", "Meetings vs Focus chart", language: lang), icon: "chart.bar.fill", shortcut: "⌘4", keywords: ["insights", "stats", "洞察", "统计"]),
             PaletteAction(id: "toggle_pin", title: settings.isPinned ? L10n.t("取消钉住侧边栏", "Unpin Sidebar", language: lang) : L10n.t("钉住侧边栏", "Pin Sidebar", language: lang), subtitle: L10n.t("移开鼠标不自动收起", "Keep panel open on hover out", language: lang), icon: "pin.fill", shortcut: "", keywords: ["pin", "钉住", "固定"]),
             PaletteAction(id: "sync_now", title: L10n.t("立即同步日历与提醒事项", "Sync Calendar & Reminders", language: lang), subtitle: "", icon: "arrow.clockwise", shortcut: "⌘R", keywords: ["sync", "refresh", "同步", "刷新"]),
@@ -298,6 +300,18 @@ struct ContentView: View {
         case "new_todo":
             selectedTab = .todos
             DispatchQueue.main.async { NotificationCenter.default.post(name: .calendarTodoOpenNewTodo, object: nil) }
+        case "clip_to_todo":
+            if let raw = SuiteBridge.loadLatestClipText() {
+                let parsed = NaturalLanguageTodoParser.parse(raw)
+                vm.addTodo(title: parsed.title, date: parsed.date ?? Date(), priority: parsed.priority ?? .none, recurrence: parsed.recurrence ?? .none)
+                selectedTab = .todos
+            }
+        case "export_markwrite":
+            let insights = TimeInsightsAnalyzer.weeklySummary(events: vm.visibleCalendarEvents, todos: vm.todos, focusDailyStats: focusTimer.dailyStats, language: settings.language)
+            let md = ReportExporter.weeklyMarkdown(insights: insights, language: settings.language)
+            let df = DateFormatter()
+            df.dateFormat = "yyyy-MM-dd"
+            _ = try? SuiteBridge.exportMarkdown(content: md, fileName: "CalendarTodo-周报-\(df.string(from: Date())).md", toFolder: settings.markWriteExportFolder)
         case "new_event":
             showQuickNewEvent = true
         case "focus_next":

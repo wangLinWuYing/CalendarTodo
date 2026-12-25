@@ -1,12 +1,12 @@
 # CalendarTodo
 
 <p>
-  <strong>轻量、原生的 macOS 14+ 屏幕边缘日程与待办驾驶舱</strong><br />
+  <strong>轻量、原生的 macOS 14+ 屏幕边缘日程与待办驾驶舱（v3.0）</strong><br />
   <a href="README_EN.md">English</a> ·
   <a href="https://github.com/wangLinWuYing/CalendarTodo/releases">下载 Release</a>
 </p>
 
-CalendarTodo 是一款基于 SwiftUI 与 AppKit 构建的纯原生 macOS 菜单栏应用，零第三方依赖、100% 本地运行。轻触屏幕边缘或按下全局快捷键即可滑出毛玻璃侧边栏，一站式管理 Apple 日历、双向同步 Apple 提醒事项、会前悬浮强提醒一键入会、专注番茄钟、时间轴排程、交互式桌面小组件与 7 天时间洞察。
+CalendarTodo 是一款基于 SwiftUI 与 AppKit 构建的纯原生 macOS 菜单栏应用，零第三方依赖、100% 本地运行。支持**边缘侧边栏 / 菜单栏下拉**双形态，集 Apple 日历双向编辑、提醒事项同步、会前强提醒一键入会、`⌘K` 命令面板、智能空档建议、番茄钟雨声白噪音、交互式桌面小组件与个人效率全家桶联动于一体。
 
 ## 界面预览
 
@@ -14,61 +14,51 @@ CalendarTodo 是一款基于 SwiftUI 与 AppKit 构建的纯原生 macOS 菜单�
   <tr>
     <td align="center" width="34%">
       <img src="docs/screenshots/today-light.png" alt="今日侧边栏（浅色）" /><br />
-      <sub>今日概览 · 一键入会 · 重复待办</sub>
+      <sub>今日概览 · 一键入会 · 备注 Checklist</sub>
     </td>
     <td align="center" width="34%">
       <img src="docs/screenshots/timeline-dark.png" alt="深色时间轴与专注番茄钟" /><br />
-      <sub>深色模式 · 番茄钟 · 今日时间轴</sub>
+      <sub>深色模式 · 番茄钟白噪音 · 拖拽时间轴</sub>
     </td>
     <td align="center" width="32%">
-      <img src="docs/screenshots/insights.png" alt="7 天时间洞察" /><br />
-      <sub>7 天时间洞察 · Markdown 周报</sub>
+      <img src="docs/screenshots/insights.png" alt="7 天时间洞察与全家桶联动" /><br />
+      <sub>7 天洞察 · ActivityLogger 联动 · MarkWrite 导出</sub>
     </td>
   </tr>
 </table>
 
 ## 核心特性
 
-### 侧边栏与零摩擦交互
-- **屏幕边缘滑出 & Pin 钉住模式**：支持停靠屏幕左/右侧、多显示器定位、自定义悬停延迟、全屏应用防误触；顶栏一键钉住常驻桌面一侧。
-- **会前强提醒悬浮条**：距离会议开始前 1 / 2 / 5 分钟在屏幕顶部弹出毛玻璃提醒胶囊，带倒计时与**“立即入会”**按钮，全屏写代码也不会错过会议。
-- **全局与面板快捷键**：全局热键（默认 `⌥ Space`，可切 `⌘⇧C` / `⌥C`）；面板内支持 `⌘1/2/3` 切 Tab、`⌘4` 时间洞察、`⌘N` 新建、`⌘F` 搜索、`⌘R` 同步、`⌘,` 设置、`Esc` 收起及触控板横向双指切换。
-- **菜单栏实时摘要**：可选仅图标、下一个日程倒计时、今日剩余待办数；开启专注计时时自动切换为实时倒计时。
-- **双语 & 外观 & 开机自启**：支持简体中文 / English 实时切换，跟随系统 / 浅色 / 深色三态，`SMAppService` 开机自启动，内置 GitHub Releases 更新检查。
+### 交互与窗口形态
+- **双形态窗口（边缘侧边栏 / 菜单栏下拉）**：自由切换左右屏幕边缘悬停滑出或经典菜单栏下拉 Popover；支持多显示器定位、Pin 钉住常驻与全屏应用防误触。
+- **`⌘K` 快捷命令面板 & 全局热键**：全局快捷键（默认 `⌥ Space`）随时唤出；面板内 `⌘K` 模糊搜索直达所有高频动作，配合 `⌘1/2/3/4`、`⌘N`、`⌘F`、`⌘R`、`⌘,`、`Esc` 全键盘操作。
+- **会前强提醒悬浮条**：会议前 1 / 2 / 5 分钟屏幕顶部弹出毛玻璃提醒，支持**立即入会**、**5 分钟后稍后提醒（Snooze）**、仅限会议日程开关及自定义公司会议域名。
+- **菜单栏实时摘要**：可选仅图标、下一个日程倒计时、今日待办数；开启专注计时时自动切换为实时倒计时。
+- **双语 & 外观 & 自动更新**：简体中文 / English 切换，跟随系统 / 浅色 / 深色三态，`SMAppService` 开机自启，内置 GitHub Releases 更新检查。
 
-### 日历、提醒事项与高效排程
-- **EventKit 实时双向同步**：监听 `EKEventStoreChanged`、休眠唤醒与跨零点刷新；支持按日历开关显示、多提醒事项列表筛选与重复规则（每天 / 工作日 / 每周 / 每月，同步 `EKRecurrenceRule`）。
-- **纯本地中文自然语言解析**：
-  - 待办：`明天下午3点半 发周报 !高`、`下周一 14:45 评审 !中`
-  - 日程：`明天 14:00-15:30 设计评审 @3楼会议室`
-- **今日时间轴 & 可折叠迷你月历**：在“今天”页切换 `列表 / 时间轴`（点击空白小时直接新建日程）；在“接下来”页展开迷你月历查看任意日期。
-- **日程一键入会 & 逾期一键顺延**：自动识别腾讯会议、飞书会议、Zoom、Google Meet、Teams、钉钉会议、Webex 链接；逾期事项支持一键“顺延今天 / 推迟明天”。
-- **语音快速录入**：内置 `SFSpeechRecognizer`（中文）+ `AVAudioEngine` 实时语音转文字。
+### 日历、提醒事项与规划力
+- **EventKit 实时双向同步与完整编辑**：监听 `EKEventStoreChanged`、唤醒与跨零点刷新；支持直接在侧边栏新建、编辑、删除系统日程，以及在时间轴视图**拖拽日程块按 15 分钟步进改期**。
+- **会议空档智能建议（纯本地规则引擎）**：自动扫描当日会议之间 `≥ 30 分钟` 空闲时段，结合最高优先级待办一键**排程时间块**或**立即专注**。
+- **中英双语自然语言 + 重复语境解析**：支持如 `明天下午3点半 发周报 !高`、`tomorrow 3:30pm Review PR every week !high`、`工作日 9:30 晨会`，自动识别时间、优先级与重复规则（原生同步 `EKRecurrenceRule`）。
+- **备注内轻量 Checklist**：自动解析待办备注中的 `- [ ]` / `- [x]` 清单项，卡片内直接勾选并回写 Apple 提醒事项，Mac 与 iPhone 无缝同步。
+- **可折叠迷你月历 & 世界时钟条**：按月浏览任意日期并直接新建当日待办；可选在“接下来”顶部显示多时区世界时钟。
 
-### 深度生产力与系统集成
-- **多时长番茄钟 + 短休 + 专注统计**：支持 `15 / 25 / 45 / 60m` 专注与 `5m` 短休循环，统计每日专注次数与总时长，结束发送系统通知。
-- **智能时间块（Time Blocking）**：自动跳过忙碌日程，推荐下一个 15 分钟整点空闲时段（30 / 60 分钟）一键写入 Apple 日历。
-- **7 天时间洞察 & Markdown 日/周报**：纯本地统计会议时长、深度专注时长与待办完成率，一键复制 Markdown 日报/周报（可直接贴入 MarkWrite 等编辑器）。
-- **交互式桌面小组件 & URL Scheme & 快捷指令**：
-  - `CalendarTodoWidget` 支持在桌面小组件直接点击勾选完成待办。
-  - 注册 `calendartodo://`（`today` / `upcoming` / `todos` / `insights` / `settings` / `add?title=...` / `focus?id=...`）与 `AppIntents` 快捷指令。
+### 深度专注与效率全家桶联动（v3.0）
+- **多时长番茄钟 + 纯代码合成雨声白噪音**：支持 `15 / 25 / 45 / 60m` 专注与 `5m` 短休循环，通过 `AVAudioEngine` 零素材实时合成舒缓白噪音。
+- **7 天时间洞察 × `ActivityLogger`**：纯本地统计会议 vs 深度专注趋势；自动读取本地 [ActivityLogger](https://github.com/wangLinWuYing/ActivityLogger) 只读快照，叠加展示 7 天实际活跃时长、深度专注块与高频分类。
+- **一键转待办 × `ClipStack`**：待办页与 `⌘K` 面板支持一键读取剪贴板 / [ClipStack](https://github.com/wangLinWuYing/ClipStack) 最新内容并自动 NLP 解析入库，同时开放 `calendartodo://add?title=...`。
+- **周报直出 × `MarkWrite`**：在设置中配置 [MarkWrite](https://github.com/wangLinWuYing/MarkWrite) 本地写作目录后，可在时间洞察页一键导出带日期的 Markdown 周报文件。
+- **交互式桌面小组件 & 快捷指令**：`CalendarTodoWidget` 支持桌面直接勾选完成待办，配合 `AppIntents` 接入系统快捷指令与 Spotlight。
 
 ## 安装与构建
 
-### 方式一：下载预编译版本
+### 下载预编译版本
 
-前往 [GitHub Releases](https://github.com/wangLinWuYing/CalendarTodo/releases) 下载 `.dmg` 或 `.zip`，将 `CalendarTodo.app` 拖入 `/Applications`。
+前往 [GitHub Releases](https://github.com/wangLinWuYing/CalendarTodo/releases) 下载 `.dmg` 或 `.zip`，拖入 `/Applications`。
 
 > 首次打开若提示未识别开发者，可执行 `xattr -dr com.apple.quarantine /Applications/CalendarTodo.app`。
 
-### 方式二：Homebrew Cask
-
-```bash
-brew tap wangLinWuYing/tap
-brew install --cask calendartodo
-```
-
-### 方式三：从源码构建
+### 从源码构建与测试
 
 ```bash
 git clone https://github.com/wangLinWuYing/CalendarTodo.git

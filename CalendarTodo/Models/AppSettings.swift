@@ -57,6 +57,20 @@ enum PanelEdge: String, CaseIterable, Identifiable {
     }
 }
 
+enum WindowPresentationStyle: String, CaseIterable, Identifiable {
+    case edgeSidebar
+    case menuBarPopover
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .edgeSidebar: return "边缘侧边栏"
+        case .menuBarPopover: return "菜单栏下拉"
+        }
+    }
+}
+
 enum MenuBarDisplayMode: String, CaseIterable, Identifiable {
     case iconOnly
     case nextEvent
@@ -122,6 +136,8 @@ final class AppSettings: ObservableObject {
         static let language = "settings.language"
         static let worldClockEnabled = "settings.worldClockEnabled"
         static let worldClockTimeZoneIDs = "settings.worldClockTimeZoneIDs"
+        static let windowStyle = "settings.windowStyle"
+        static let markWriteExportFolder = "settings.markWriteExportFolder"
     }
 
     private let defaults: UserDefaults
@@ -174,6 +190,12 @@ final class AppSettings: ObservableObject {
     @Published var worldClockTimeZoneIDs: [String] {
         didSet { defaults.set(worldClockTimeZoneIDs, forKey: Keys.worldClockTimeZoneIDs) }
     }
+    @Published var windowStyle: WindowPresentationStyle {
+        didSet { defaults.set(windowStyle.rawValue, forKey: Keys.windowStyle) }
+    }
+    @Published var markWriteExportFolder: String {
+        didSet { defaults.set(markWriteExportFolder, forKey: Keys.markWriteExportFolder) }
+    }
     @Published var isPinned: Bool = false
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String = ""
@@ -198,6 +220,8 @@ final class AppSettings: ObservableObject {
         self.worldClockEnabled = userDefaults.object(forKey: Keys.worldClockEnabled) as? Bool ?? false
         self.worldClockTimeZoneIDs = userDefaults.stringArray(forKey: Keys.worldClockTimeZoneIDs)
             ?? ["America/Los_Angeles", "Europe/London", "Asia/Tokyo"]
+        self.windowStyle = WindowPresentationStyle(rawValue: userDefaults.string(forKey: Keys.windowStyle) ?? "") ?? .edgeSidebar
+        self.markWriteExportFolder = userDefaults.string(forKey: Keys.markWriteExportFolder) ?? "~/Documents/MarkWrite"
 
         if syncLoginItem {
             refreshLaunchAtLoginStatus()

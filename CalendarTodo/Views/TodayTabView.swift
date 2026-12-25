@@ -15,6 +15,9 @@ struct TodayTab: View {
     private var overdue: [TodoItem] { vm.todosOverdue() }
     private var nextEvent: CalendarEvent? { events.filter { !$0.isAllDay && $0.startDate >= Date() }.first }
     private var nextTodo: TodoItem? { todos.filter { !$0.isCompleted && $0.date >= Date() }.sorted { $0.date < $1.date }.first }
+    private var gapSuggestion: GapRecommendation? {
+        SmartGapAdvisor.recommend(events: events, todos: todos.isEmpty ? vm.todosPending() : todos)
+    }
     private var done: Int { todos.filter { $0.isCompleted }.count }
     private var progress: Double { todos.isEmpty ? 0 : Double(done) / Double(todos.count) }
     private var lang: AppLanguage { settings.language }
@@ -76,6 +79,20 @@ struct TodayTab: View {
                         }
                     )
                 } else {
+                    if let suggestion = gapSuggestion {
+                        SmartGapCard(
+                            recommendation: suggestion,
+                            language: lang,
+                            onSchedule: {
+                                _ = vm.scheduleTimeBlock(for: suggestion.todo, start: suggestion.gap.start, durationMinutes: suggestion.suggestedMinutes)
+                            },
+                            onFocus: {
+                                withAnimation(.spring(response: 0.28)) {
+                                    focusTimer.start(todo: suggestion.todo, durationMinutes: settings.defaultFocusMinutes)
+                                }
+                            }
+                        )
+                    }
                     if nextEvent != nil || nextTodo != nil {
                         NextFocusCard(event: nextEvent, todo: nextTodo)
                     }
@@ -284,5 +301,76 @@ struct NextFocusCard: View {
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
         return f.string(from: date)
+    }
+}
+
+struct SmartGapCard: View {
+    let recommendation: GapRecommendation
+    var language: AppLanguage = .zh
+    let onSchedule: () -> Void
+    let onFocus: () -> Void
+    @State private var scheduled = false
+
+    private var gapRangeText: String {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return "\(f.string(from: recommendation.gap.start))–\(f.string(from: recommendation.gap.end))"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.purple)
+                Text(L10n.t(
+                    "\(gapRangeText) 有 \(recommendation.gapMinutes) 分钟空档",
+                    "\(gapRangeText) · \(recommendation.gapMinutes)m free gap",
+                    language: language
+                ))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.purple)
+                Spacer()
+            }
+
+            Text(L10n.t(
+                "适合推进「\(recommendation.todo.title)」",
+                "Great slot for \"\(recommendation.todo.title)\"",
+                language: language
+            ))
+            .font(.system(size: 13, weight: .medium))
+            .lineLimit(1)
+
+            HStack(spacing: 8) {
+                Button(action: {
+                    onSchedule()
+                    withAnimation { scheduled = true }
+                }) {
+                    Label(
+                        scheduled ? L10n.t("已排程", "Scheduled", language: language) : L10n.t("排程 \(recommendation.suggestedMinutes)m", "Block \(recommendation.suggestedMinutes)m", language: language),
+                        systemImage: scheduled ? "checkmark" : "calendar.badge.plus"
+                    )
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(scheduled ? .green : .purple)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background((scheduled ? Color.green : Color.purple).opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(scheduled)
+
+                Button(action: onFocus) {
+                    Label(L10n.t("立即专注", "Focus Now", language: language), systemImage: "timer")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.orange)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.orange.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(12)
+        .background(Color.purple.opacity(0.07), in: RoundedRectangle(cornerRadius: 15))
     }
 }
