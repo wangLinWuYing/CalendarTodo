@@ -4,5 +4,16 @@
 <dict>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon.icns</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.local.CalendarTodo</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>calendartodo</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

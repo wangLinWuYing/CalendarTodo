@@ -97,6 +97,13 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoOpenSettings)) { _ in
             showSettings = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarTodoSelectTab)) { note in
+            if let tab = note.object as? AppTab {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                    selectedTab = tab
+                }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoPanelWillHide)) { _ in
             showSettings = false
         }
@@ -257,11 +264,23 @@ struct HeaderBar: View {
             }
             Spacer()
             HStack(spacing: 6) {
+                Button(action: { withAnimation(.spring(response: 0.25)) { settings.isPinned.toggle() } }) {
+                    Image(systemName: settings.isPinned ? "pin.fill" : "pin")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(settings.isPinned ? .accentColor : .secondary)
+                        .frame(width: 32, height: 32)
+                        .background(settings.isPinned ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.07))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .contentShape(Circle())
+                .help(settings.isPinned ? "已钉住侧边栏（点击取消）" : "钉住侧边栏，移开鼠标不自动收起")
+
                 Button(action: { vm.refreshAll() }) {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(.secondary)
-                        .frame(width: 34, height: 34)
+                        .frame(width: 32, height: 32)
                         .background(Color.primary.opacity(0.07)).clipShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -270,8 +289,8 @@ struct HeaderBar: View {
 
                 Button(action: { withAnimation { settings.appearanceMode = settings.appearanceMode.next } }) {
                     Image(systemName: settings.appearanceMode.icon)
-                        .font(.system(size: 13)).foregroundColor(.secondary)
-                        .frame(width: 34, height: 34)
+                        .font(.system(size: 12)).foregroundColor(.secondary)
+                        .frame(width: 32, height: 32)
                         .background(Color.primary.opacity(0.07)).clipShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -280,8 +299,8 @@ struct HeaderBar: View {
 
                 Button(action: { showSettings = true }) {
                     Image(systemName: "gearshape.fill")
-                        .font(.system(size: 13)).foregroundColor(.secondary)
-                        .frame(width: 34, height: 34)
+                        .font(.system(size: 12)).foregroundColor(.secondary)
+                        .frame(width: 32, height: 32)
                         .background(Color.primary.opacity(0.07)).clipShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -361,19 +380,26 @@ struct FocusTimerBanner: View {
     @EnvironmentObject var vm: AppViewModel
     @EnvironmentObject var focusTimer: FocusTimerManager
 
+    private var accent: Color {
+        if focusTimer.didCompleteSession { return .green }
+        return focusTimer.phase == .shortBreak ? .teal : .orange
+    }
+
     var body: some View {
-        if let todo = focusTimer.activeTodo {
+        if focusTimer.isActive {
             VStack(spacing: 6) {
                 HStack(spacing: 8) {
-                    Image(systemName: focusTimer.didCompleteSession ? "checkmark.seal.fill" : "timer")
+                    Image(systemName: focusTimer.didCompleteSession ? "checkmark.seal.fill" : (focusTimer.phase == .shortBreak ? "cup.and.saucer.fill" : "timer"))
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(focusTimer.didCompleteSession ? .green : .orange)
+                        .foregroundColor(accent)
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(todo.title)
+                        Text(focusTimer.phase == .shortBreak ? "5 分钟短休" : (focusTimer.activeTodo?.title ?? "专注中"))
                             .font(.system(size: 12, weight: .semibold))
                             .lineLimit(1)
-                        Text(focusTimer.didCompleteSession ? "专注完成！" : (focusTimer.isRunning ? "专注中" : "已暂停"))
+                        Text(focusTimer.didCompleteSession
+                             ? (focusTimer.phase == .shortBreak ? "休息结束！" : "专注完成！")
+                             : (focusTimer.isRunning ? focusTimer.phase.label : "已暂停"))
                             .font(.system(size: 10))
                             .foregroundColor(.secondary)
                     }
@@ -382,9 +408,19 @@ struct FocusTimerBanner: View {
 
                     Text(focusTimer.formattedRemaining)
                         .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundColor(focusTimer.didCompleteSession ? .green : .orange)
+                        .foregroundColor(accent)
 
-                    if !focusTimer.didCompleteSession {
+                    if focusTimer.didCompleteSession && focusTimer.phase == .focus {
+                        Button("休5分") {
+                            withAnimation { focusTimer.startShortBreak(minutes: 5) }
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.teal)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(Color.teal.opacity(0.14), in: Capsule())
+                    } else if !focusTimer.didCompleteSession {
                         Button(action: { focusTimer.togglePause() }) {
                             Image(systemName: focusTimer.isRunning ? "pause.fill" : "play.fill")
                                 .font(.system(size: 10, weight: .semibold))
@@ -395,20 +431,22 @@ struct FocusTimerBanner: View {
                         .buttonStyle(.plain)
                     }
 
-                    Button(action: {
-                        if !todo.isCompleted {
-                            vm.toggleComplete(todo)
+                    if let todo = focusTimer.activeTodo, focusTimer.phase == .focus {
+                        Button(action: {
+                            if !todo.isCompleted {
+                                vm.toggleComplete(todo)
+                            }
+                            withAnimation { focusTimer.stop() }
+                        }) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.white)
+                                .frame(width: 24, height: 24)
+                                .background(Color.green, in: Circle())
                         }
-                        withAnimation { focusTimer.stop() }
-                    }) {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(width: 24, height: 24)
-                            .background(Color.green, in: Circle())
+                        .buttonStyle(.plain)
+                        .help("完成该待办并结束专注")
                     }
-                    .buttonStyle(.plain)
-                    .help("完成该待办并结束专注")
 
                     Button(action: { withAnimation { focusTimer.stop() } }) {
                         Image(systemName: "xmark")
@@ -418,14 +456,14 @@ struct FocusTimerBanner: View {
                             .background(Color.primary.opacity(0.06), in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .help("停止专注")
+                    .help("停止计时")
                 }
 
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.primary.opacity(0.08))
                         Capsule()
-                            .fill(focusTimer.didCompleteSession ? Color.green : Color.orange)
+                            .fill(accent)
                             .frame(width: geo.size.width * focusTimer.progress)
                             .animation(.linear(duration: 0.4), value: focusTimer.progress)
                     }
@@ -434,7 +472,7 @@ struct FocusTimerBanner: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
-            .background((focusTimer.didCompleteSession ? Color.green : Color.orange).opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+            .background(accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
         }
     }
 }

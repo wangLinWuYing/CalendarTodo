@@ -2,6 +2,8 @@ import SwiftUI
 
 struct TodayTab: View {
     @EnvironmentObject var vm: AppViewModel
+    @EnvironmentObject var focusTimer: FocusTimerManager
+    @State private var showAddEvent = false
 
     private var events: [CalendarEvent] { vm.eventsToday() }
     private var todos: [TodoItem] { vm.todosToday() }
@@ -17,7 +19,14 @@ struct TodayTab: View {
                 if vm.calendarAccess.needsAttention || vm.remindersAccess.needsAttention {
                     CalendarPermissionCard()
                 }
-                TodaySummaryCard(events: events.count, done: done, total: todos.count, overdue: overdue.count, progress: progress)
+                TodaySummaryCard(
+                    events: events.count,
+                    done: done,
+                    total: todos.count,
+                    overdue: overdue.count,
+                    progress: progress,
+                    focusStats: focusTimer.todayStats
+                )
                 if nextEvent != nil || nextTodo != nil {
                     NextFocusCard(event: nextEvent, todo: nextTodo)
                 }
@@ -25,8 +34,20 @@ struct TodayTab: View {
                     SectionLabel(text: "已逾期", icon: "exclamationmark.circle", color: .red)
                     ForEach(overdue.prefix(3)) { TodoDetailRow(item: $0) }
                 }
-                if !events.isEmpty {
+                HStack {
                     SectionLabel(text: "日程", icon: "calendar", color: .blue)
+                    Spacer()
+                    Button(action: { showAddEvent = true }) {
+                        Label("新建日程", systemImage: "plus")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.blue)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.blue.opacity(0.09), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                if !events.isEmpty {
                     ForEach(events) { EventRow(event: $0) }
                 }
                 if !todos.isEmpty {
@@ -40,6 +61,12 @@ struct TodayTab: View {
             }
             .padding(.horizontal, 18).padding(.vertical, 16)
         }
+        .sheet(isPresented: $showAddEvent) {
+            AddEventView(isPresented: $showAddEvent).environmentObject(vm)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarTodoPanelWillHide)) { _ in
+            showAddEvent = false
+        }
     }
 }
 
@@ -49,6 +76,7 @@ struct TodaySummaryCard: View {
     let total: Int
     let overdue: Int
     let progress: Double
+    var focusStats: FocusDayStats = FocusDayStats()
 
     var body: some View {
         HStack(spacing: 14) {
@@ -68,6 +96,11 @@ struct TodaySummaryCard: View {
                 Text("\(events) 个日程 · \(overdue) 个逾期")
                     .font(.system(size: 14))
                     .foregroundColor(overdue > 0 ? .red : .secondary)
+                if focusStats.sessions > 0 {
+                    Text("🍅 今日专注 \(focusStats.sessions) 次 · \(focusStats.totalMinutes) 分钟")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.orange)
+                }
             }
             Spacer()
         }

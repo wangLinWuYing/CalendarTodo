@@ -113,7 +113,7 @@ class EdgePanelController {
             scheduleShow(on: screen)
         } else {
             showWorkItem?.cancel()
-            if isVisible {
+            if isVisible && !settings.isPinned {
                 let expanded = panel.frame.insetBy(dx: -30, dy: -30)
                 if !expanded.contains(mouse) {
                     scheduleHide()
@@ -250,4 +250,5 @@ extension Notification.Name {
     static let calendarTodoOpenSettings = Notification.Name("CalendarTodoOpenSettings")
     static let calendarTodoOpenNewTodo = Notification.Name("CalendarTodoOpenNewTodo")
     static let calendarTodoFocusSearch = Notification.Name("CalendarTodoFocusSearch")
+    static let calendarTodoSelectTab = Notification.Name("CalendarTodoSelectTab")
 }

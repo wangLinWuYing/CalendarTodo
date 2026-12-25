@@ -2,18 +2,41 @@ import Foundation
 import AppKit
 import UserNotifications
 
+enum FocusPhase: String {
+    case focus
+    case shortBreak
+
+    var label: String {
+        switch self {
+        case .focus: return "专注中"
+        case .shortBreak: return "短休中"
+        }
+    }
+}
+
+struct FocusDayStats: Codable, Equatable {
+    var sessions: Int = 0
+    var totalMinutes: Int = 0
+}
+
 final class FocusTimerManager: ObservableObject {
     @Published var activeTodo: TodoItem?
+    @Published var phase: FocusPhase = .focus
     @Published var totalSeconds: Int = 25 * 60
     @Published var remainingSeconds: Int = 25 * 60
     @Published var isRunning: Bool = false
     @Published var didCompleteSession: Bool = false
+    @Published var dailyStats: [String: FocusDayStats] = [:]
 
+    private let statsKey = "focus_daily_stats_v1"
+    private let defaults: UserDefaults
     private var timer: Timer?
     private let enableSystemAlerts: Bool
 
-    init(enableSystemAlerts: Bool = true) {
+    init(userDefaults: UserDefaults = .standard, enableSystemAlerts: Bool = true) {
+        self.defaults = userDefaults
         self.enableSystemAlerts = enableSystemAlerts
+        loadStats()
     }
 
     deinit {
@@ -21,7 +44,11 @@ final class FocusTimerManager: ObservableObject {
     }
 
     var isActive: Bool {
-        activeTodo != nil
+        activeTodo != nil || phase == .shortBreak && (isRunning || didCompleteSession)
+    }
+
+    var todayStats: FocusDayStats {
+        dailyStats[Self.dayKey(for: Date())] ?? FocusDayStats()
     }
 
     var progress: Double {
@@ -36,6 +63,10 @@ final class FocusTimerManager: ObservableObject {
     }
 
     var menuBarTitle: String? {
+        guard isActive else { return nil }
+        if phase == .shortBreak {
+            return didCompleteSession ? " ✓ 休息结束" : " ☕ \(formattedRemaining)"
+        }
         guard let todo = activeTodo else { return nil }
         let title = todo.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let short = title.count > 8 ? String(title.prefix(8)) + "…" : title
@@ -48,6 +79,7 @@ final class FocusTimerManager: ObservableObject {
     func start(todo: TodoItem, durationMinutes: Int = 25) {
         timer?.invalidate()
         let seconds = max(1, durationMinutes) * 60
+        phase = .focus
         activeTodo = todo
         totalSeconds = seconds
         remainingSeconds = seconds
@@ -56,8 +88,19 @@ final class FocusTimerManager: ObservableObject {
         startTicking()
     }
 
+    func startShortBreak(minutes: Int = 5) {
+        timer?.invalidate()
+        let seconds = max(1, minutes) * 60
+        phase = .shortBreak
+        totalSeconds = seconds
+        remainingSeconds = seconds
+        didCompleteSession = false
+        isRunning = true
+        startTicking()
+    }
+
     func togglePause() {
-        guard activeTodo != nil, !didCompleteSession else { return }
+        guard isActive, !didCompleteSession else { return }
         if isRunning {
             timer?.invalidate()
             timer = nil
@@ -73,6 +116,7 @@ final class FocusTimerManager: ObservableObject {
         timer = nil
         isRunning = false
         didCompleteSession = false
+        phase = .focus
         activeTodo = nil
         remainingSeconds = totalSeconds
     }
@@ -83,6 +127,12 @@ final class FocusTimerManager: ObservableObject {
         if remainingSeconds == 0 {
             completeSession()
         }
+    }
+
+    static func dayKey(for date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
     }
 
     private func startTicking() {
@@ -98,6 +148,15 @@ final class FocusTimerManager: ObservableObject {
         isRunning = false
         didCompleteSession = true
 
+        if phase == .focus {
+            let key = Self.dayKey(for: Date())
+            var current = dailyStats[key] ?? FocusDayStats()
+            current.sessions += 1
+            current.totalMinutes += max(1, totalSeconds / 60)
+            dailyStats[key] = current
+            saveStats()
+        }
+
         guard enableSystemAlerts,
               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
             return
@@ -111,13 +170,32 @@ final class FocusTimerManager: ObservableObject {
         guard Bundle.main.bundleURL.pathExtension == "app" else { return }
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
-            guard granted, let todoTitle = self?.activeTodo?.title else { return }
+            guard granted, let self else { return }
             let content = UNMutableNotificationContent()
-            content.title = "专注时间完成"
-            content.body = "已完成「\(todoTitle)」的专注时段，记得勾选完成或休息一下。"
+            if self.phase == .shortBreak {
+                content.title = "短休结束"
+                content.body = "准备好进入下一轮专注了吗？"
+            } else {
+                let title = self.activeTodo?.title ?? "当前待办"
+                content.title = "专注时间完成"
+                content.body = "已完成「\(title)」的专注时段，记得勾选完成或休息 5 分钟。"
+            }
             content.sound = .default
             let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
             center.add(request)
+        }
+    }
+
+    private func saveStats() {
+        if let data = try? JSONEncoder().encode(dailyStats) {
+            defaults.set(data, forKey: statsKey)
+        }
+    }
+
+    private func loadStats() {
+        if let data = defaults.data(forKey: statsKey),
+           let decoded = try? JSONDecoder().decode([String: FocusDayStats].self, from: data) {
+            dailyStats = decoded
         }
     }
 }

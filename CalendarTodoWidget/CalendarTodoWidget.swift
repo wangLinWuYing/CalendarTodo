@@ -1,5 +1,55 @@
+import AppIntents
 import SwiftUI
 import WidgetKit
+
+struct CompleteTodoWidgetIntent: AppIntent {
+    static var title: LocalizedStringResource = "在桌面小组件完成待办"
+    static var description = IntentDescription("勾选完成指定的 CalendarTodo 待办事项。")
+
+    @Parameter(title: "待办 ID")
+    var todoID: String
+
+    init() {}
+
+    init(todoID: String) {
+        self.todoID = todoID
+    }
+
+    func perform() async throws -> some IntentResult {
+        guard let uuid = UUID(uuidString: todoID),
+              let snapshot = CalendarTodoWidgetSnapshot.load() else {
+            return .result()
+        }
+
+        let updatedTodos = snapshot.todos.map { item -> WidgetTodoItem in
+            guard item.id == uuid else { return item }
+            return WidgetTodoItem(
+                id: item.id,
+                title: item.title,
+                date: item.date,
+                priorityRaw: item.priorityRaw,
+                isCompleted: !item.isCompleted
+            )
+        }
+        let completedCount = updatedTodos.filter(\.isCompleted).count
+        let updated = CalendarTodoWidgetSnapshot(
+            updatedAt: Date(),
+            events: snapshot.events,
+            todos: updatedTodos,
+            completedToday: completedCount,
+            totalToday: snapshot.totalToday,
+            overdueCount: snapshot.overdueCount
+        )
+        updated.save()
+
+        DistributedNotificationCenter.default().post(
+            name: Notification.Name("com.local.CalendarTodo.WidgetToggleTodo"),
+            object: todoID
+        )
+        WidgetCenter.shared.reloadAllTimelines()
+        return .result()
+    }
+}
 
 struct CalendarTodoEntry: TimelineEntry {
     let date: Date
@@ -62,6 +112,7 @@ struct CalendarTodoWidgetView: View {
                 mediumLayout
             }
         }
+        .widgetURL(URL(string: "calendartodo://today"))
         .containerBackground(.fill.tertiary, for: .widget)
     }
 
@@ -97,12 +148,17 @@ struct CalendarTodoWidgetView: View {
                     .foregroundColor(.secondary)
             } else {
                 ForEach(Array(pending)) { item in
-                    HStack(spacing: 5) {
-                        Circle().stroke(Color.accentColor, lineWidth: 1.2).frame(width: 8, height: 8)
-                        Text(item.title)
-                            .font(.system(size: 11))
-                            .lineLimit(1)
+                    Button(intent: CompleteTodoWidgetIntent(todoID: item.id.uuidString)) {
+                        HStack(spacing: 5) {
+                            Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 11))
+                                .foregroundColor(.accentColor)
+                            Text(item.title)
+                                .font(.system(size: 11))
+                                .lineLimit(1)
+                        }
                     }
+                    .buttonStyle(.plain)
                 }
             }
             Spacer(minLength: 0)
@@ -163,14 +219,17 @@ struct CalendarTodoWidgetView: View {
                         .padding(.top, 4)
                 } else {
                     ForEach(Array(pending)) { item in
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(priorityColor(item.priorityRaw))
-                                .frame(width: 6, height: 6)
-                            Text(item.title)
-                                .font(.system(size: 12))
-                                .lineLimit(1)
+                        Button(intent: CompleteTodoWidgetIntent(todoID: item.id.uuidString)) {
+                            HStack(spacing: 5) {
+                                Image(systemName: item.isCompleted ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(priorityColor(item.priorityRaw))
+                                Text(item.title)
+                                    .font(.system(size: 12))
+                                    .lineLimit(1)
+                            }
                         }
+                        .buttonStyle(.plain)
                     }
                 }
                 Spacer(minLength: 0)
@@ -192,7 +251,7 @@ struct CalendarTodoWidgetView: View {
         case 3: return .red
         case 2: return .orange
         case 1: return .blue
-        default: return .secondary.opacity(0.5)
+        default: return .secondary.opacity(0.6)
         }
     }
 }
@@ -212,7 +271,7 @@ struct CalendarTodoWidget: Widget {
             CalendarTodoWidgetView(entry: entry)
         }
         .configurationDisplayName("CalendarTodo 今日概览")
-        .description("在桌面一览今日系统日程与待办进度。")
+        .description("在桌面一览今日系统日程与待办，并支持直接勾选完成。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

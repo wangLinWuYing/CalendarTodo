@@ -222,7 +222,7 @@ final class CalendarTodoTests: XCTestCase {
     }
 
     func testFocusTimerLifecycle() {
-        let timer = FocusTimerManager(enableSystemAlerts: false)
+        let timer = FocusTimerManager(userDefaults: defaults, enableSystemAlerts: false)
         let todo = TodoItem(title: "写架构文档", date: Date())
 
         timer.start(todo: todo, durationMinutes: 1)
@@ -246,6 +246,12 @@ final class CalendarTodoTests: XCTestCase {
         XCTAssertTrue(timer.didCompleteSession)
         XCTAssertFalse(timer.isRunning)
         XCTAssertEqual(timer.menuBarTitle, " ✓ 写架构文档")
+        XCTAssertEqual(timer.todayStats.sessions, 1)
+        XCTAssertEqual(timer.todayStats.totalMinutes, 1)
+
+        timer.startShortBreak(minutes: 5)
+        XCTAssertEqual(timer.phase, .shortBreak)
+        XCTAssertEqual(timer.menuBarTitle, " ☕ 05:00")
 
         timer.stop()
         XCTAssertFalse(timer.isActive)
@@ -282,5 +288,42 @@ final class CalendarTodoTests: XCTestCase {
         let loaded = CalendarTodoWidgetSnapshot.load(from: tmp)
         XCTAssertEqual(loaded?.totalToday, 1)
         XCTAssertEqual(loaded?.todos.first?.title, "检查发布产物")
+    }
+
+    func testURLCommandRouter() {
+        let id = UUID()
+        XCTAssertEqual(URLCommand.parse(URL(string: "calendartodo://today")!), .openTab(.today))
+        XCTAssertEqual(URLCommand.parse(URL(string: "calendartodo://upcoming")!), .openTab(.upcoming))
+        XCTAssertEqual(URLCommand.parse(URL(string: "calendartodo://settings")!), .openSettings)
+        XCTAssertEqual(URLCommand.parse(URL(string: "calendartodo://add?title=Buy%20Milk")!), .addTodo(rawText: "Buy Milk"))
+        XCTAssertEqual(URLCommand.parse(URL(string: "calendartodo://toggle?id=\(id.uuidString)")!), .toggleTodo(id: id))
+        XCTAssertEqual(URLCommand.parse(URL(string: "calendartodo://focus?id=\(id.uuidString)&minutes=45")!), .startFocus(id: id, minutes: 45))
+        XCTAssertNil(URLCommand.parse(URL(string: "https://example.com")!))
+    }
+
+    func testMeetingAlertEvaluator() {
+        let now = Date()
+        let imminent = CalendarEvent(id: "m1", title: "站会", startDate: now.addingTimeInterval(90), endDate: now.addingTimeInterval(1890), isAllDay: false, calendar: "工作")
+        let later = CalendarEvent(id: "m2", title: "下午茶", startDate: now.addingTimeInterval(3600), endDate: now.addingTimeInterval(7200), isAllDay: false, calendar: "工作")
+        let allDay = CalendarEvent(id: "m3", title: "假期", startDate: now, endDate: now.addingTimeInterval(86400), isAllDay: true, calendar: "个人")
+
+        XCTAssertEqual(MeetingAlertEvaluator.nextImminentEvent(events: [allDay, later, imminent], now: now, leadMinutes: 2)?.id, "m1")
+        XCTAssertNil(MeetingAlertEvaluator.nextImminentEvent(events: [imminent], now: now, leadMinutes: 2, alertedIDs: ["m1"]))
+    }
+
+    func testNaturalLanguageEventParser() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+        let ref = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 10, minute: 0))!
+
+        let parsed = NaturalLanguageEventParser.parse("明天 14:00-15:30 设计评审 @3楼会议室", referenceDate: ref, calendar: cal)
+        XCTAssertEqual(parsed.title, "设计评审")
+        XCTAssertEqual(parsed.location, "3楼会议室")
+        let s = cal.dateComponents([.day, .hour, .minute], from: parsed.startDate)
+        let e = cal.dateComponents([.day, .hour, .minute], from: parsed.endDate)
+        XCTAssertEqual(s.day, 26)
+        XCTAssertEqual(s.hour, 14)
+        XCTAssertEqual(e.hour, 15)
+        XCTAssertEqual(e.minute, 30)
     }
 }

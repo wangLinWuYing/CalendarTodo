@@ -150,6 +150,7 @@ struct EventRow: View {
 struct TodoDetailRow: View {
     let item: TodoItem
     @EnvironmentObject var vm: AppViewModel
+    @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var focusTimer: FocusTimerManager
     @State private var isHovered = false
     @State private var showEdit = false
@@ -238,7 +239,7 @@ struct TodoDetailRow: View {
                     if !item.isCompleted {
                         Button(action: {
                             withAnimation(.spring(response: 0.28)) {
-                                focusTimer.start(todo: item, durationMinutes: 25)
+                                focusTimer.start(todo: item, durationMinutes: settings.defaultFocusMinutes)
                             }
                         }) {
                             Image(systemName: "timer").font(.system(size: 10))
@@ -248,7 +249,7 @@ struct TodoDetailRow: View {
                         }
                         .buttonStyle(.plain)
                         .contentShape(Circle())
-                        .help("开始 25 分钟专注")
+                        .help("开始 \(settings.defaultFocusMinutes) 分钟专注")
 
                         Button(action: {
                             timeBlockScheduled = false

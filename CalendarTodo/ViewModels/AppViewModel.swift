@@ -53,6 +53,7 @@ class AppViewModel: ObservableObject {
     private var dayChangeObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
     private var externalTodoObserver: NSObjectProtocol?
+    private var widgetToggleObserver: NSObjectProtocol?
     private var refreshDebounceWorkItem: DispatchWorkItem?
     private var midnightTimer: Timer?
 
@@ -73,6 +74,7 @@ class AppViewModel: ObservableObject {
         if let dayChangeObserver { NotificationCenter.default.removeObserver(dayChangeObserver) }
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         if let externalTodoObserver { DistributedNotificationCenter.default().removeObserver(externalTodoObserver) }
+        if let widgetToggleObserver { DistributedNotificationCenter.default().removeObserver(widgetToggleObserver) }
         refreshDebounceWorkItem?.cancel()
         midnightTimer?.invalidate()
     }
@@ -111,6 +113,18 @@ class AppViewModel: ObservableObject {
         ) { [weak self] _ in
             self?.load()
             self?.syncWidgetSnapshot()
+        }
+
+        widgetToggleObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.local.CalendarTodo.WidgetToggleTodo"),
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let self,
+                  let idString = note.object as? String,
+                  let uuid = UUID(uuidString: idString),
+                  let item = self.todos.first(where: { $0.id == uuid }) else { return }
+            self.toggleComplete(item)
         }
     }
 
@@ -370,16 +384,38 @@ class AppViewModel: ObservableObject {
 
     @discardableResult
     func scheduleTimeBlock(for item: TodoItem, start: Date, durationMinutes: Int = 30) -> Bool {
+        let end = start.addingTimeInterval(TimeInterval(max(15, durationMinutes) * 60))
+        return addCalendarEvent(
+            title: item.title,
+            startDate: start,
+            endDate: end,
+            location: "",
+            notes: item.notes.isEmpty ? "由 CalendarTodo 时间块创建" : item.notes,
+            isAllDay: false
+        )
+    }
+
+    @discardableResult
+    func addCalendarEvent(
+        title: String,
+        startDate: Date,
+        endDate: Date,
+        location: String = "",
+        notes: String = "",
+        isAllDay: Bool = false
+    ) -> Bool {
         guard case .granted = calendarAccess,
               let targetCalendar = eventStore.defaultCalendarForNewEvents else {
             return false
         }
         let event = EKEvent(eventStore: eventStore)
         event.calendar = targetCalendar
-        event.title = item.title
-        event.notes = item.notes.isEmpty ? "由 CalendarTodo 时间块创建" : item.notes
-        event.startDate = start
-        event.endDate = start.addingTimeInterval(TimeInterval(max(15, durationMinutes) * 60))
+        event.title = title
+        event.location = location.isEmpty ? nil : location
+        event.notes = notes.isEmpty ? nil : notes
+        event.isAllDay = isAllDay
+        event.startDate = startDate
+        event.endDate = isAllDay ? startDate : max(endDate, startDate.addingTimeInterval(900))
         do {
             try eventStore.save(event, span: .thisEvent, commit: true)
             fetchEvents()

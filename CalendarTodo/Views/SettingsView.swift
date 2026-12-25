@@ -95,6 +95,37 @@ struct SettingsView: View {
                         }
                     }
 
+                    settingsGroup("会前强提醒与专注") {
+                        Toggle("会议开始前弹出悬浮提醒", isOn: $settings.meetingAlertEnabled)
+                            .font(.system(size: 13))
+
+                        HStack {
+                            Text("提前提醒").font(.system(size: 12)).foregroundColor(.secondary)
+                            Spacer()
+                            Picker("", selection: $settings.meetingAlertLeadMinutes) {
+                                Text("1 分钟").tag(1)
+                                Text("2 分钟").tag(2)
+                                Text("5 分钟").tag(5)
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 165)
+                        }
+                        .disabled(!settings.meetingAlertEnabled)
+
+                        HStack {
+                            Text("默认专注时长").font(.system(size: 12)).foregroundColor(.secondary)
+                            Spacer()
+                            Picker("", selection: $settings.defaultFocusMinutes) {
+                                Text("15m").tag(15)
+                                Text("25m").tag(25)
+                                Text("45m").tag(45)
+                                Text("60m").tag(60)
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 175)
+                        }
+                    }
+
                     settingsGroup("系统") {
                         Toggle("开机自动启动", isOn: Binding(
                             get: { settings.launchAtLogin },

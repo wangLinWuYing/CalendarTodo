@@ -114,6 +114,9 @@ final class AppSettings: ObservableObject {
         static let menuBarDisplayMode = "settings.menuBarDisplayMode"
         static let hotKeyPreset = "settings.hotKeyPreset"
         static let hiddenCalendarIDs = "settings.hiddenCalendarIDs"
+        static let meetingAlertEnabled = "settings.meetingAlertEnabled"
+        static let meetingAlertLeadMinutes = "settings.meetingAlertLeadMinutes"
+        static let defaultFocusMinutes = "settings.defaultFocusMinutes"
     }
 
     private let defaults: UserDefaults
@@ -142,6 +145,16 @@ final class AppSettings: ObservableObject {
     @Published var hiddenCalendarIDs: Set<String> {
         didSet { defaults.set(Array(hiddenCalendarIDs), forKey: Keys.hiddenCalendarIDs) }
     }
+    @Published var meetingAlertEnabled: Bool {
+        didSet { defaults.set(meetingAlertEnabled, forKey: Keys.meetingAlertEnabled) }
+    }
+    @Published var meetingAlertLeadMinutes: Int {
+        didSet { defaults.set(meetingAlertLeadMinutes, forKey: Keys.meetingAlertLeadMinutes) }
+    }
+    @Published var defaultFocusMinutes: Int {
+        didSet { defaults.set(defaultFocusMinutes, forKey: Keys.defaultFocusMinutes) }
+    }
+    @Published var isPinned: Bool = false
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String = ""
 
@@ -156,6 +169,9 @@ final class AppSettings: ObservableObject {
         self.menuBarDisplayMode = MenuBarDisplayMode(rawValue: userDefaults.string(forKey: Keys.menuBarDisplayMode) ?? "") ?? .nextEvent
         self.hotKeyPreset = HotKeyPreset(rawValue: userDefaults.string(forKey: Keys.hotKeyPreset) ?? "") ?? .optionSpace
         self.hiddenCalendarIDs = Set(userDefaults.stringArray(forKey: Keys.hiddenCalendarIDs) ?? [])
+        self.meetingAlertEnabled = userDefaults.object(forKey: Keys.meetingAlertEnabled) as? Bool ?? true
+        self.meetingAlertLeadMinutes = userDefaults.object(forKey: Keys.meetingAlertLeadMinutes) as? Int ?? 2
+        self.defaultFocusMinutes = userDefaults.object(forKey: Keys.defaultFocusMinutes) as? Int ?? 25
 
         if syncLoginItem {
             refreshLaunchAtLoginStatus()

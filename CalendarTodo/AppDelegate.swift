@@ -6,6 +6,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var settings: AppSettings?
     var focusTimer: FocusTimerManager?
     var panelController: EdgePanelController?
+    var meetingAlertController: MeetingAlertController?
     var statusItem: NSStatusItem?
     private let hotKeyManager = HotKeyManager()
     private var cancellables: Set<AnyCancellable> = []
@@ -55,6 +56,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         panelController = EdgePanelController(vm: viewModel, settings: appSettings, focusTimer: timerManager)
+        meetingAlertController = MeetingAlertController(vm: viewModel, settings: appSettings)
         bindMenuBarAndHotKey(vm: viewModel, settings: appSettings, focusTimer: timerManager)
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
@@ -72,6 +74,37 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         panelController?.showFromLaunch()
         return true
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            handleURLCommand(url)
+        }
+    }
+
+    private func handleURLCommand(_ url: URL) {
+        guard let command = URLCommand.parse(url) else { return }
+        switch command {
+        case .openTab(let tab):
+            panelController?.showFromLaunch()
+            NotificationCenter.default.post(name: .calendarTodoSelectTab, object: tab)
+        case .openSettings:
+            panelController?.showAndOpenSettings()
+        case .addTodo(let rawText):
+            let parsed = NaturalLanguageTodoParser.parse(rawText)
+            vm?.addTodo(title: parsed.title, date: parsed.date ?? Date(), priority: parsed.priority ?? .none)
+            panelController?.showFromLaunch()
+            NotificationCenter.default.post(name: .calendarTodoSelectTab, object: AppTab.todos)
+        case .toggleTodo(let id):
+            if let item = vm?.todos.first(where: { $0.id == id }) {
+                vm?.toggleComplete(item)
+            }
+        case .startFocus(let id, let minutes):
+            if let item = vm?.todos.first(where: { $0.id == id }) {
+                focusTimer?.start(todo: item, durationMinutes: minutes)
+                panelController?.showFromLaunch()
+            }
+        }
     }
 
     private func bindMenuBarAndHotKey(vm: AppViewModel, settings: AppSettings, focusTimer: FocusTimerManager) {
