@@ -1,0 +1,246 @@
+import AppKit
+import SwiftUI
+
+enum AppTab: String, CaseIterable {
+    case today = "今天"
+    case upcoming = "接下来"
+    case todos = "待办"
+
+    var icon: String {
+        switch self {
+        case .today: return "sun.max.fill"
+        case .upcoming: return "calendar"
+        case .todos: return "checklist"
+        }
+    }
+
+    var next: AppTab {
+        switch self {
+        case .today: return .upcoming
+        case .upcoming: return .todos
+        case .todos: return .today
+        }
+    }
+
+    var previous: AppTab {
+        switch self {
+        case .today: return .todos
+        case .upcoming: return .today
+        case .todos: return .upcoming
+        }
+    }
+}
+
+struct ContentView: View {
+    @EnvironmentObject var vm: AppViewModel
+    @State private var selectedTab: AppTab = .today
+    @State private var horizontalScrollMonitor: Any?
+    @State private var horizontalScrollAccumulator: CGFloat = 0
+    @State private var horizontalScrollDirection: CGFloat = 0
+    @State private var horizontalScrollResetWorkItem: DispatchWorkItem?
+    @Namespace private var tabNS
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            VStack(spacing: 0) {
+                HeaderBar()
+                    .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
+                TabBar(selected: $selectedTab, ns: tabNS)
+                    .padding(.horizontal, 18).padding(.bottom, 12)
+                Divider().opacity(0.12)
+                Group {
+                    switch selectedTab {
+                    case .today:    TodayTab()
+                    case .upcoming: UpcomingTab()
+                    case .todos:    TodosTab()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(.easeInOut(duration: 0.18), value: selectedTab)
+            }
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded {
+                NotificationCenter.default.post(name: .calendarTodoParentTapped, object: nil)
+            })
+            VoiceButton().padding(18)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .preferredColorScheme(vm.isDarkMode ? .dark : .light)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                    moveTab(value.translation.width)
+                }
+        )
+        .onAppear { installHorizontalScrollMonitor() }
+        .onDisappear { removeHorizontalScrollMonitor() }
+    }
+
+    private func moveTab(_ direction: CGFloat) {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+            selectedTab = direction < 0 ? selectedTab.next : selectedTab.previous
+        }
+    }
+
+    private func installHorizontalScrollMonitor() {
+        guard horizontalScrollMonitor == nil else { return }
+        horizontalScrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+            handleHorizontalScroll(event) ? nil : event
+        }
+    }
+
+    private func removeHorizontalScrollMonitor() {
+        if let horizontalScrollMonitor {
+            NSEvent.removeMonitor(horizontalScrollMonitor)
+            self.horizontalScrollMonitor = nil
+        }
+        horizontalScrollResetWorkItem?.cancel()
+        horizontalScrollResetWorkItem = nil
+        horizontalScrollAccumulator = 0
+        horizontalScrollDirection = 0
+    }
+
+    private func handleHorizontalScroll(_ event: NSEvent) -> Bool {
+        let horizontal = -event.scrollingDeltaX
+        guard abs(horizontal) > 4, abs(horizontal) > abs(event.scrollingDeltaY) else { return false }
+
+        let direction: CGFloat = horizontal < 0 ? -1 : 1
+        if horizontalScrollDirection != 0, horizontalScrollDirection != direction {
+            horizontalScrollAccumulator = 0
+        }
+        horizontalScrollDirection = direction
+        horizontalScrollAccumulator += abs(horizontal)
+
+        let threshold: CGFloat = 34
+        var moves = 0
+        while horizontalScrollAccumulator >= threshold, moves < 2 {
+            moveTab(direction)
+            horizontalScrollAccumulator -= threshold
+            moves += 1
+        }
+        scheduleHorizontalScrollReset()
+        return true
+    }
+
+    private func scheduleHorizontalScrollReset() {
+        horizontalScrollResetWorkItem?.cancel()
+        let work = DispatchWorkItem {
+            horizontalScrollAccumulator = 0
+            horizontalScrollDirection = 0
+        }
+        horizontalScrollResetWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
+    }
+}
+
+struct HeaderBar: View {
+    @EnvironmentObject var vm: AppViewModel
+
+    private var greeting: String {
+        let h = Calendar.current.component(.hour, from: Date())
+        if h < 6 { return "夜深了" }
+        if h < 12 { return "早上好" }
+        if h < 14 { return "中午好" }
+        if h < 18 { return "下午好" }
+        return "晚上好"
+    }
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(greeting).font(.system(size: 22, weight: .bold))
+                Text(Date(), format: .dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday())
+                    .font(.system(size: 13, weight: .medium)).foregroundColor(.secondary)
+                CalendarStatusLine()
+            }
+            Spacer()
+            HStack(spacing: 8) {
+                Button(action: { vm.refreshAll() }) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .frame(width: 36, height: 36)
+                        .background(Color.primary.opacity(0.07)).clipShape(Circle())
+                }.buttonStyle(.plain).contentShape(Circle())
+
+                Button(action: { withAnimation { vm.isDarkMode.toggle() } }) {
+                    Image(systemName: vm.isDarkMode ? "sun.max.fill" : "moon.fill")
+                        .font(.system(size: 13)).foregroundColor(.secondary)
+                        .frame(width: 36, height: 36)
+                        .background(Color.primary.opacity(0.07)).clipShape(Circle())
+                }.buttonStyle(.plain).contentShape(Circle())
+            }
+        }
+    }
+}
+
+struct CalendarStatusLine: View {
+    @EnvironmentObject var vm: AppViewModel
+
+    private var text: String {
+        if vm.remindersAccess.needsAttention {
+            return vm.remindersAccess.message(subject: "提醒事项")
+        }
+        if let last = vm.lastCalendarRefresh {
+            let f = DateFormatter()
+            f.dateFormat = "HH:mm"
+            return "日历/待办 \(f.string(from: last)) 更新"
+        }
+        return vm.calendarAccess.message
+    }
+
+    private var color: Color {
+        let state = vm.remindersAccess.needsAttention ? vm.remindersAccess : vm.calendarAccess
+        switch state {
+        case .denied, .failed: return .red
+        case .requesting: return .orange
+        default: return .secondary
+        }
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundColor(color.opacity(0.85))
+            .lineLimit(1)
+    }
+}
+
+struct TabBar: View {
+    @Binding var selected: AppTab
+    let ns: Namespace.ID
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(AppTab.allCases, id: \.self) { tab in
+                Button(action: { withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { selected = tab } }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: tab.icon).font(.system(size: 12, weight: .medium))
+                        Text(tab.rawValue)
+                            .font(.system(size: 13, weight: selected == tab ? .semibold : .regular))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.9)
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .foregroundColor(selected == tab ? .accentColor : .secondary)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .background {
+                        if selected == tab {
+                            Capsule().fill(Color.accentColor.opacity(0.13))
+                                .matchedGeometryEffect(id: "pill", in: ns)
+                        }
+                    }
+                }
+                .buttonStyle(.plain).frame(maxWidth: .infinity).contentShape(Capsule())
+            }
+        }
+        .padding(4)
+        .background(Color.primary.opacity(0.05), in: Capsule())
+    }
+}

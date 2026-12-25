@@ -1,0 +1,224 @@
+import SwiftUI
+import Speech
+import AVFoundation
+
+class VoiceRecognizer: ObservableObject {
+    @Published var transcript: String = ""
+    @Published var isRecording: Bool = false
+    @Published var error: String = ""
+
+    private var recognizer: SFSpeechRecognizer?
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private let engine = AVAudioEngine()
+
+    init() {
+        recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+    }
+
+    func toggle() {
+        isRecording ? stop() : start()
+    }
+
+    private func start() {
+        SFSpeechRecognizer.requestAuthorization { [weak self] status in
+            DispatchQueue.main.async {
+                guard status == .authorized else {
+                    self?.error = "需要语音识别权限"
+                    return
+                }
+                self?.beginRecording()
+            }
+        }
+    }
+
+    private func beginRecording() {
+        transcript = ""
+        error = ""
+        let node = engine.inputNode
+        request = SFSpeechAudioBufferRecognitionRequest()
+        guard let request else { return }
+        request.shouldReportPartialResults = true
+        task = recognizer?.recognitionTask(with: request) { [weak self] result, err in
+            if let result {
+                DispatchQueue.main.async { self?.transcript = result.bestTranscription.formattedString }
+            }
+            if err != nil || result?.isFinal == true {
+                self?.stop()
+            }
+        }
+        let fmt = node.outputFormat(forBus: 0)
+        node.installTap(onBus: 0, bufferSize: 1024, format: fmt) { buf, _ in
+            request.append(buf)
+        }
+        do {
+            try engine.start()
+            isRecording = true
+        } catch {
+            self.error = "麦克风启动失败"
+            stop()
+        }
+    }
+
+    func stop() {
+        if engine.isRunning {
+            engine.stop()
+        }
+        engine.inputNode.removeTap(onBus: 0)
+        request?.endAudio()
+        task?.cancel()
+        request = nil
+        task = nil
+        DispatchQueue.main.async { self.isRecording = false }
+    }
+}
+
+struct VoiceButton: View {
+    @EnvironmentObject var vm: AppViewModel
+    @StateObject private var voice = VoiceRecognizer()
+    @State private var showPanel = false
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 12) {
+            if showPanel {
+                QuickVoiceTodoPanel(voice: voice, showPanel: $showPanel)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            Button(action: {
+                withAnimation(.spring(response: 0.35)) { showPanel.toggle() }
+                if !showPanel { voice.stop() }
+            }) {
+                ZStack {
+                    Circle()
+                        .fill(voice.isRecording ? Color.red : Color.accentColor)
+                        .frame(width: 52, height: 52)
+                        .shadow(color: (voice.isRecording ? Color.red : Color.accentColor).opacity(0.3), radius: 12, y: 6)
+                    Image(systemName: voice.isRecording ? "waveform" : "mic.fill")
+                        .font(.system(size: 19, weight: .semibold)).foregroundColor(.white)
+                }
+            }.buttonStyle(.plain).contentShape(Circle())
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarTodoPanelWillHide)) { _ in
+            showPanel = false
+            voice.stop()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarTodoParentTapped)) { _ in
+            showPanel = false
+            voice.stop()
+        }
+    }
+}
+
+struct QuickVoiceTodoPanel: View {
+    @EnvironmentObject var vm: AppViewModel
+    @ObservedObject var voice: VoiceRecognizer
+    @Binding var showPanel: Bool
+    @State private var draft = ""
+    @FocusState private var draftFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "plus.circle.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.green)
+                Text("快速添加待办")
+                    .font(.system(size: 17, weight: .semibold))
+                Spacer()
+                Button(action: { withAnimation { showPanel = false }; voice.stop() }) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .frame(width: 32, height: 32)
+                }.buttonStyle(.plain).contentShape(Circle())
+            }
+
+            Text("说一句待办内容或直接输入，添加后会加入今天。")
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+
+            transcriptBox
+
+            if !voice.error.isEmpty {
+                Text(voice.error).font(.system(size: 11)).foregroundColor(.red)
+            }
+
+            HStack(spacing: 8) {
+                Button(action: { voice.toggle() }) {
+                    Label(voice.isRecording ? "停止" : "录音",
+                          systemImage: voice.isRecording ? "stop.fill" : "mic.fill")
+                        .font(.system(size: 11))
+                        .foregroundColor(voice.isRecording ? .red : .primary)
+                        .frame(minWidth: 112, minHeight: 42)
+                        .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                }.buttonStyle(.plain).contentShape(RoundedRectangle(cornerRadius: 12))
+
+                Spacer()
+
+                Button(action: { submit() }) {
+                    Label("添加", systemImage: "plus")
+                        .font(.system(size: 11, weight: .semibold)).foregroundColor(.white)
+                        .frame(minWidth: 120, minHeight: 42)
+                        .background(trimmedDraft.isEmpty
+                            ? Color.accentColor.opacity(0.4) : Color.accentColor,
+                            in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .contentShape(RoundedRectangle(cornerRadius: 12))
+                .disabled(trimmedDraft.isEmpty)
+            }
+        }
+        .onChange(of: voice.transcript) { _, newValue in
+            draft = newValue
+        }
+        .padding(16)
+        .frame(width: 312)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.12), radius: 18, y: 8)
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                draftFocused = true
+            }
+        }
+    }
+
+    private var trimmedDraft: String {
+        draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var transcriptBox: some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 10)
+                .fill(Color.primary.opacity(0.06))
+            if draft.isEmpty && !voice.isRecording {
+                Text("例如：今晚九点整理周计划")
+                    .font(.system(size: 13))
+                    .foregroundColor(.secondary.opacity(0.5))
+                    .padding(12)
+            }
+            TextEditor(text: $draft)
+                .font(.system(size: 14))
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .background(Color.clear)
+                .focused($draftFocused)
+        }
+        .frame(height: 96)
+    }
+
+    private func submit() {
+        let title = trimmedDraft
+        guard !title.isEmpty else { return }
+        voice.stop()
+        vm.addTodo(title: title)
+        draft = ""
+        voice.transcript = ""
+        showPanel = false
+    }
+}

@@ -1,0 +1,140 @@
+import SwiftUI
+
+struct TodosTab: View {
+    @EnvironmentObject var vm: AppViewModel
+    @State private var filter = 0
+    @State private var showAdd = false
+    @State private var query = ""
+
+    private var items: [TodoItem] {
+        let filtered: [TodoItem]
+        switch filter {
+        case 1: filtered = vm.todosPending()
+        case 2: filtered = vm.todosCompleted()
+        case 3: filtered = vm.todosOverdue()
+        default: filtered = vm.todos.sorted { $0.date < $1.date }
+        }
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return filtered
+        }
+        let text = query.lowercased()
+        return filtered.filter {
+            $0.title.lowercased().contains(text) || $0.notes.lowercased().contains(text)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    ForEach(["全部", "待完成", "已完成", "逾期"].indices, id: \.self) { i in
+                        Button(action: { withAnimation { filter = i } }) {
+                            Text(["全部", "待完成", "已完成", "逾期"][i])
+                                .font(.system(size: 12, weight: filter == i ? .semibold : .regular))
+                                .foregroundColor(filter == i ? .accentColor : .secondary)
+                                .padding(.vertical, 6).padding(.horizontal, 10)
+                                .background(filter == i ? Color.accentColor.opacity(0.12) : Color.clear,
+                                            in: Capsule())
+                        }.buttonStyle(.plain)
+                    }
+                    Spacer()
+                    Button(action: { showAdd = true }) {
+                        Image(systemName: "plus").font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.accentColor)
+                            .frame(width: 34, height: 34)
+                            .background(Color.accentColor.opacity(0.1), in: Circle())
+                    }.buttonStyle(.plain).contentShape(Circle())
+                }
+
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                    TextField("搜索待办", text: $query)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                    if !query.isEmpty {
+                        Button(action: { query = "" }) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary.opacity(0.65))
+                        }.buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+            }
+            .padding(.horizontal, 18).padding(.vertical, 12)
+
+            Divider().opacity(0.12)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 10) {
+                    TodoStatsStrip()
+                    TipStrip(icon: "hand.tap", text: "双击待办可编辑，悬停可快速完成、修改或删除")
+                    if items.isEmpty {
+                        EmptyState(icon: "tray", text: "没有事项", detail: emptyDetail)
+                    } else {
+                        ForEach(items) { TodoDetailRow(item: $0) }
+                    }
+                    Spacer(minLength: 56)
+                }
+                .padding(.horizontal, 18).padding(.vertical, 16)
+            }
+        }
+        .sheet(isPresented: $showAdd) {
+            AddTodoView(isPresented: $showAdd).environmentObject(vm)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarTodoPanelWillHide)) { _ in
+            showAdd = false
+        }
+    }
+
+    private var emptyDetail: String {
+        if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "换个关键词试试看"
+        }
+        switch filter {
+        case 1: return "暂时没有待完成事项"
+        case 2: return "完成事项会出现在这里"
+        case 3: return "很好，没有逾期待办"
+        default: return "点击右上角加号新建一条"
+        }
+    }
+}
+
+struct TodoStatsStrip: View {
+    @EnvironmentObject var vm: AppViewModel
+
+    private var pending: Int { vm.todosPending().count }
+    private var completed: Int { vm.todosCompleted().count }
+    private var overdue: Int { vm.todosOverdue().count }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            StatPill(title: "待完成", value: pending, color: .blue)
+            StatPill(title: "已完成", value: completed, color: .green)
+            StatPill(title: "逾期", value: overdue, color: .red)
+        }
+    }
+}
+
+struct StatPill: View {
+    let title: String
+    let value: Int
+    let color: Color
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Text("\(value)")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundColor(value == 0 ? .secondary : color)
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+    }
+}
