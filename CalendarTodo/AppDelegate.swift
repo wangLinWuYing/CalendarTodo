@@ -90,6 +90,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             NotificationCenter.default.post(name: .calendarTodoSelectTab, object: tab)
         case .openSettings:
             panelController?.showAndOpenSettings()
+        case .openInsights:
+            panelController?.showFromLaunch()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                NotificationCenter.default.post(name: .calendarTodoOpenInsights, object: nil)
+            }
         case .addTodo(let rawText):
             let parsed = NaturalLanguageTodoParser.parse(rawText)
             vm?.addTodo(title: parsed.title, date: parsed.date ?? Date(), priority: parsed.priority ?? .none)

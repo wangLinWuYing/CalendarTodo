@@ -3,6 +3,7 @@ import Foundation
 enum URLCommand: Equatable {
     case openTab(AppTab)
     case openSettings
+    case openInsights
     case addTodo(rawText: String)
     case toggleTodo(id: UUID)
     case startFocus(id: UUID, minutes: Int)
@@ -27,6 +28,8 @@ enum URLCommand: Equatable {
             return .openTab(.todos)
         case "settings":
             return .openSettings
+        case "insights":
+            return .openInsights
         case "add":
             let text = (query["title"] ?? query["text"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return .openTab(.todos) }

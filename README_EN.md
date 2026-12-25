@@ -1,23 +1,41 @@
 # CalendarTodo
 
 <p>
-  <strong>A lightweight, native macOS 14+ screen-edge calendar &amp; todo sidebar</strong><br />
+  <strong>A lightweight, native macOS 14+ screen-edge calendar &amp; todo cockpit</strong><br />
   <a href="README.md">简体中文</a> ·
   <a href="https://github.com/wangLinWuYing/CalendarTodo/releases">Releases</a>
 </p>
 
-CalendarTodo is a native macOS menu-bar app built with SwiftUI and AppKit — zero third-party dependencies, 100% local. Reveal the floating translucent sidebar from the screen edge or a global shortcut to check Apple Calendar, sync Apple Reminders, capture todos via natural language or voice, join meetings in one click, run Pomodoro focus sessions, and view desktop widgets.
+CalendarTodo is a 100% local, zero-dependency native macOS menu-bar app built with SwiftUI &amp; AppKit. Reveal the translucent sidebar from the screen edge or a global shortcut to manage Apple Calendar, two-way sync Apple Reminders, join meetings from pre-meeting floating alerts, run Pomodoro focus sessions, plan on a Day Timeline, check off todos from interactive desktop widgets, and review 7-day Time Insights.
 
-## Features
+## Screenshots
 
-- **Screen-Edge Sidebar & Multi-Monitor**: Left or right screen edge docking, configurable hover delay, automatic pause in fullscreen apps, and global hotkey (`⌥ Space` / `⌘⇧C` / `⌥C`).
-- **Live EventKit Sync**: Real-time `EKEventStoreChanged`, wake, and midnight refresh; per-calendar visibility toggles and multi-list Reminders filtering.
-- **Menu Bar Live Summary**: Show icon only, next event countdown, remaining today todos, or live focus timer countdown.
-- **Local Natural Language Parser**: Parse Chinese dates, times, and priorities directly in voice or quick-add input (e.g. `明天下午3点半 发周报 !高`).
-- **One-Click Meeting Join**: Detects Tencent Meeting, Feishu/Lark, Zoom, Google Meet, Microsoft Teams, DingTalk, and Webex links directly on event cards.
-- **Collapsible Mini-Calendar**: Browse any date in the Upcoming tab and create date-specific todos.
-- **Pomodoro Focus Timer & Time Blocking**: Launch 25-minute focus sessions from any todo or schedule it into the next conflict-free Apple Calendar slot (30 / 60 min).
-- **WidgetKit & AppIntents**: Native macOS desktop widgets (`systemSmall` / `systemMedium`) and Shortcuts / Spotlight intents.
+<table>
+  <tr>
+    <td align="center" width="34%">
+      <img src="docs/screenshots/today-light.png" alt="Today Sidebar Light" /><br />
+      <sub>Today · One-Click Join · Recurring Todos</sub>
+    </td>
+    <td align="center" width="34%">
+      <img src="docs/screenshots/timeline-dark.png" alt="Dark Timeline and Focus Timer" /><br />
+      <sub>Dark Mode · Focus Timer · Day Timeline</sub>
+    </td>
+    <td align="center" width="32%">
+      <img src="docs/screenshots/insights.png" alt="7-Day Time Insights" /><br />
+      <sub>7-Day Time Insights · Weekly Markdown</sub>
+    </td>
+  </tr>
+</table>
+
+## Highlights
+
+- **Screen-Edge Sidebar & Pin Mode**: Left/right docking, multi-monitor support, configurable hover delay, fullscreen pause, Pin button, and global hotkey (`⌥ Space` / `⌘⇧C` / `⌥C`).
+- **Pre-Meeting Floating Alert**: Pops a translucent banner 1 / 2 / 5 minutes before meetings with a one-click **Join** button (Tencent Meeting, Feishu/Lark, Zoom, Google Meet, Teams, DingTalk, Webex).
+- **Live EventKit Sync & Recurring Todos**: Real-time `EKEventStoreChanged`, wake, and midnight sync; per-calendar visibility, multi-list filtering, and `EKRecurrenceRule` support.
+- **Day Timeline, Mini-Calendar & NL Parsing**: Switch Today between List and hourly Timeline, browse any date in the collapsible mini-calendar, and parse Chinese natural language dates/times/priorities locally.
+- **Pomodoro Focus Timer & Time Blocking**: 15/25/45/60m focus sessions with 5m breaks, menu bar countdown, daily focus stats, and conflict-free 30/60m calendar time blocking.
+- **7-Day Time Insights & Reports**: Local analytics comparing meeting time vs. deep focus and todo completion, with one-click Markdown daily/weekly report export.
+- **Interactive WidgetKit, URL Scheme & AppIntents**: Check off todos right on macOS desktop widgets, automate via `calendartodo://` URLs and Shortcuts, plus built-in GitHub Releases update checking and bilingual UI (ZH / EN).
 
 ## Install & Build
 
@@ -26,7 +44,7 @@ CalendarTodo is a native macOS menu-bar app built with SwiftUI and AppKit — ze
 brew tap wangLinWuYing/tap
 brew install --cask calendartodo
 
-# Or build & test from source
+# Build & Test from source
 git clone https://github.com/wangLinWuYing/CalendarTodo.git
 cd CalendarTodo
 xcodebuild test -project CalendarTodo.xcodeproj -scheme CalendarTodo -configuration Debug CODE_SIGNING_ALLOWED=NO

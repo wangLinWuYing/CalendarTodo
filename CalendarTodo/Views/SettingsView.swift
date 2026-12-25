@@ -1,9 +1,11 @@
+import AppKit
 import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var vm: AppViewModel
     @EnvironmentObject var settings: AppSettings
     @Binding var isPresented: Bool
+    @StateObject private var updateChecker = UpdateChecker()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -168,11 +170,59 @@ struct SettingsView: View {
                     settingsGroup("面板内快捷键") {
                         VStack(alignment: .leading, spacing: 5) {
                             shortcutRow("⌘ 1 / 2 / 3", "切换 今天 / 接下来 / 待办")
+                            shortcutRow("⌘ 4", "打开 7 天时间洞察")
                             shortcutRow("⌘ N", "新建待办")
                             shortcutRow("⌘ F", "搜索待办")
                             shortcutRow("⌘ R", "立即同步日历与提醒事项")
                             shortcutRow("⌘ ,", "打开偏好设置")
                             shortcutRow("Esc", "收起侧边栏")
+                        }
+                    }
+
+                    settingsGroup("关于与更新") {
+                        HStack {
+                            Text("CalendarTodo v\(updateChecker.currentVersion)")
+                                .font(.system(size: 12, weight: .medium))
+                            Spacer()
+                            Button(action: { updateChecker.checkForUpdates() }) {
+                                Text(updateChecker.state == .checking ? "检查中…" : "检查更新")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(.accentColor)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(Color.accentColor.opacity(0.12), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(updateChecker.state == .checking)
+                        }
+
+                        switch updateChecker.state {
+                        case .idle, .checking:
+                            EmptyView()
+                        case .upToDate(let current):
+                            Text("已是最新版本（v\(current)）")
+                                .font(.system(size: 11))
+                                .foregroundColor(.green)
+                        case .available(let version, let url):
+                            HStack {
+                                Text("发现新版本 v\(version)")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(.blue)
+                                Spacer()
+                                Button("前往下载") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(Color.blue, in: Capsule())
+                            }
+                        case .failed(let msg):
+                            Text(msg)
+                                .font(.system(size: 11))
+                                .foregroundColor(.red)
                         }
                     }
                 }

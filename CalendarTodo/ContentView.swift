@@ -37,6 +37,7 @@ struct ContentView: View {
     @EnvironmentObject var focusTimer: FocusTimerManager
     @State private var selectedTab: AppTab = .today
     @State private var showSettings = false
+    @State private var showInsights = false
     @State private var horizontalScrollMonitor: Any?
     @State private var keyDownMonitor: Any?
     @State private var horizontalScrollAccumulator: CGFloat = 0
@@ -47,7 +48,7 @@ struct ContentView: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             VStack(spacing: 0) {
-                HeaderBar(showSettings: $showSettings)
+                HeaderBar(showSettings: $showSettings, showInsights: $showInsights)
                     .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
                 TabBar(selected: $selectedTab, ns: tabNS)
                     .padding(.horizontal, 18).padding(.bottom, 10)
@@ -94,8 +95,17 @@ struct ContentView: View {
                 .environmentObject(vm)
                 .environmentObject(settings)
         }
+        .sheet(isPresented: $showInsights) {
+            InsightsView(isPresented: $showInsights)
+                .environmentObject(vm)
+                .environmentObject(settings)
+                .environmentObject(focusTimer)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoOpenSettings)) { _ in
             showSettings = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarTodoOpenInsights)) { _ in
+            showInsights = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoSelectTab)) { note in
             if let tab = note.object as? AppTab {
@@ -106,6 +116,7 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoPanelWillHide)) { _ in
             showSettings = false
+            showInsights = false
         }
         .onAppear {
             installHorizontalScrollMonitor()
@@ -145,6 +156,10 @@ struct ContentView: View {
                 showSettings = false
                 return true
             }
+            if showInsights {
+                showInsights = false
+                return true
+            }
             if NSApp.keyWindow?.attachedSheet != nil {
                 return false
             }
@@ -165,6 +180,9 @@ struct ContentView: View {
             return true
         case "3":
             withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { selectedTab = .todos }
+            return true
+        case "4":
+            showInsights = true
             return true
         case "n":
             selectedTab = .todos
@@ -244,6 +262,7 @@ struct HeaderBar: View {
     @EnvironmentObject var vm: AppViewModel
     @EnvironmentObject var settings: AppSettings
     @Binding var showSettings: Bool
+    @Binding var showInsights: Bool
 
     private var greeting: String {
         let h = Calendar.current.component(.hour, from: Date())
@@ -259,12 +278,24 @@ struct HeaderBar: View {
                 CalendarStatusLine()
             }
             Spacer()
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
+                Button(action: { showInsights = true }) {
+                    Image(systemName: "chart.bar.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .frame(width: 30, height: 30)
+                        .background(Color.primary.opacity(0.07))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .contentShape(Circle())
+                .help("时间洞察 (⌘4)")
+
                 Button(action: { withAnimation(.spring(response: 0.25)) { settings.isPinned.toggle() } }) {
                     Image(systemName: settings.isPinned ? "pin.fill" : "pin")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(settings.isPinned ? .accentColor : .secondary)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 30, height: 30)
                         .background(settings.isPinned ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.07))
                         .clipShape(Circle())
                 }
@@ -274,9 +305,9 @@ struct HeaderBar: View {
 
                 Button(action: { vm.refreshAll() }) {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(.secondary)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 30, height: 30)
                         .background(Color.primary.opacity(0.07)).clipShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -285,8 +316,8 @@ struct HeaderBar: View {
 
                 Button(action: { withAnimation { settings.appearanceMode = settings.appearanceMode.next } }) {
                     Image(systemName: settings.appearanceMode.icon)
-                        .font(.system(size: 12)).foregroundColor(.secondary)
-                        .frame(width: 32, height: 32)
+                        .font(.system(size: 11)).foregroundColor(.secondary)
+                        .frame(width: 30, height: 30)
                         .background(Color.primary.opacity(0.07)).clipShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -295,8 +326,8 @@ struct HeaderBar: View {
 
                 Button(action: { showSettings = true }) {
                     Image(systemName: "gearshape.fill")
-                        .font(.system(size: 12)).foregroundColor(.secondary)
-                        .frame(width: 32, height: 32)
+                        .font(.system(size: 11)).foregroundColor(.secondary)
+                        .frame(width: 30, height: 30)
                         .background(Color.primary.opacity(0.07)).clipShape(Circle())
                 }
                 .buttonStyle(.plain)

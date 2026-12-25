@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import CalendarTodo
 
@@ -357,5 +358,244 @@ final class CalendarTodoTests: XCTestCase {
         XCTAssertTrue(enReport.contains("# Daily Summary"))
         XCTAssertEqual(L10n.tabTitle(.today, language: .en), "Today")
         XCTAssertEqual(L10n.tabTitle(.today, language: .zh), "今天")
+    }
+
+    func testTimeInsightsAndUpdateChecker() {
+        let cal = Calendar.current
+        let today = cal.date(bySettingHour: 10, minute: 0, second: 0, of: Date())!
+        let e1 = CalendarEvent(id: "i1", title: "周会", startDate: today, endDate: today.addingTimeInterval(3600), isAllDay: false, calendar: "工作")
+        let t1 = TodoItem(title: "交付 v2.0", date: today, isCompleted: true)
+        let t2 = TodoItem(title: "写文档", date: today, isCompleted: false)
+        let key = FocusTimerManager.dayKey(for: today)
+
+        let weekly = TimeInsightsAnalyzer.weeklySummary(
+            events: [e1],
+            todos: [t1, t2],
+            focusDailyStats: [key: FocusDayStats(sessions: 3, totalMinutes: 75)],
+            referenceDate: today,
+            calendar: cal,
+            language: .zh
+        )
+        XCTAssertEqual(weekly.days.count, 7)
+        XCTAssertEqual(weekly.totalMeetingMinutes, 60)
+        XCTAssertEqual(weekly.totalFocusMinutes, 75)
+        XCTAssertEqual(weekly.totalCompletedTodos, 1)
+        XCTAssertEqual(weekly.totalTodos, 2)
+        XCTAssertEqual(weekly.completionRate, 0.5, accuracy: 0.001)
+
+        let md = ReportExporter.weeklyMarkdown(insights: weekly, language: .zh)
+        XCTAssertTrue(md.contains("近 7 天时间与待办周报"))
+        XCTAssertTrue(md.contains("75 分钟"))
+
+        XCTAssertTrue(UpdateChecker.isVersion("2.1.0", newerThan: "2.0.0"))
+        XCTAssertTrue(UpdateChecker.isVersion("v2.0.1", newerThan: "2.0.0"))
+        XCTAssertFalse(UpdateChecker.isVersion("2.0.0", newerThan: "2.0.0"))
+        XCTAssertFalse(UpdateChecker.isVersion("1.9.9", newerThan: "2.0.0"))
+        XCTAssertEqual(URLCommand.parse(URL(string: "calendartodo://insights")!), .openInsights)
+    }
+
+    @MainActor
+    func testCaptureDocumentationScreenshotsIfRequested() throws {
+        guard let outputDir = ProcessInfo.processInfo.environment["CALENDARTODO_SCREENSHOT_DIR"],
+              !outputDir.isEmpty else {
+            return
+        }
+
+        let dirURL = URL(fileURLWithPath: outputDir, isDirectory: true)
+        try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: Date())
+        let t10 = cal.date(byAdding: .hour, value: 10, to: todayStart)!
+        let t1230 = cal.date(byAdding: .minute, value: 12 * 60 + 30, to: todayStart)!
+        let t14 = cal.date(byAdding: .hour, value: 14, to: todayStart)!
+        let t16 = cal.date(byAdding: .hour, value: 16, to: todayStart)!
+        let t18 = cal.date(byAdding: .hour, value: 18, to: todayStart)!
+
+        let mockSettings = AppSettings(userDefaults: defaults, syncLoginItem: false)
+        mockSettings.appearanceMode = .light
+        mockSettings.language = .zh
+        mockSettings.isPinned = true
+
+        let mockVM = AppViewModel(userDefaults: defaults, autoSync: false, settings: mockSettings)
+        mockVM.calendarAccess = .granted
+        mockVM.remindersAccess = .granted
+        mockVM.lastCalendarRefresh = Date()
+        let prevDay1 = cal.date(byAdding: .day, value: -1, to: t10)!
+        let prevDay2 = cal.date(byAdding: .day, value: -2, to: t14)!
+        let prevDay3 = cal.date(byAdding: .day, value: -3, to: t10)!
+        let prevDay4 = cal.date(byAdding: .day, value: -4, to: t14)!
+        mockVM.calendarEvents = [
+            CalendarEvent(id: "p4", title: "需求对齐", startDate: prevDay4, endDate: prevDay4.addingTimeInterval(3600), isAllDay: false, calendar: "工作"),
+            CalendarEvent(id: "p3", title: "架构评审", startDate: prevDay3, endDate: prevDay3.addingTimeInterval(5400), isAllDay: false, calendar: "工作"),
+            CalendarEvent(id: "p2", title: "客户端同步", startDate: prevDay2, endDate: prevDay2.addingTimeInterval(2700), isAllDay: false, calendar: "工作"),
+            CalendarEvent(id: "p1", title: "发布前检查", startDate: prevDay1, endDate: prevDay1.addingTimeInterval(3600), isAllDay: false, calendar: "工作"),
+            CalendarEvent(
+                id: "m1", title: "产品周会 & v2.0 评审",
+                startDate: t10, endDate: t10.addingTimeInterval(3600),
+                isAllDay: false, calendar: "工作",
+                location: "腾讯会议",
+                notes: "入会链接 https://meeting.tencent.com/dm/demo2026"
+            ),
+            CalendarEvent(
+                id: "m2", title: "设计走查 1:1",
+                startDate: t14, endDate: t14.addingTimeInterval(2700),
+                isAllDay: false, calendar: "设计",
+                location: "飞书会议",
+                notes: "https://vc.feishu.cn/j/123456"
+            ),
+            CalendarEvent(
+                id: "m3", title: "版本发布准备",
+                startDate: t16, endDate: t16.addingTimeInterval(3600),
+                isAllDay: false, calendar: "工作"
+            )
+        ]
+        mockVM.todos = [
+            TodoItem(title: "完成 CalendarTodo v2.0 发布说明", notes: "补充双语文档与截图", date: t18, priority: .high, isCompleted: false, listTitle: "工作", recurrence: .weekly),
+            TodoItem(title: "整理桌面小组件交互反馈", date: t1230, priority: .medium, isCompleted: false, listTitle: "产品"),
+            TodoItem(title: "核对本周会议纪要", date: t10, priority: .low, isCompleted: true, listTitle: "工作"),
+            TodoItem(title: "修复图标 Info.plist", date: prevDay1, priority: .medium, isCompleted: true, listTitle: "工作"),
+            TodoItem(title: "实现会前强提醒", date: prevDay2, priority: .high, isCompleted: true, listTitle: "工作")
+        ]
+
+        let mockTimer = FocusTimerManager(userDefaults: defaults, enableSystemAlerts: false)
+        let todayKey = FocusTimerManager.dayKey(for: Date())
+        mockTimer.dailyStats = [
+            FocusTimerManager.dayKey(for: cal.date(byAdding: .day, value: -5, to: todayStart)!): FocusDayStats(sessions: 2, totalMinutes: 50),
+            FocusTimerManager.dayKey(for: cal.date(byAdding: .day, value: -4, to: todayStart)!): FocusDayStats(sessions: 3, totalMinutes: 75),
+            FocusTimerManager.dayKey(for: cal.date(byAdding: .day, value: -3, to: todayStart)!): FocusDayStats(sessions: 3, totalMinutes: 75),
+            FocusTimerManager.dayKey(for: cal.date(byAdding: .day, value: -2, to: todayStart)!): FocusDayStats(sessions: 4, totalMinutes: 100),
+            FocusTimerManager.dayKey(for: cal.date(byAdding: .day, value: -1, to: todayStart)!): FocusDayStats(sessions: 2, totalMinutes: 50),
+            todayKey: FocusDayStats(sessions: 3, totalMinutes: 75)
+        ]
+
+        // 1. Light Today Sidebar (rendered without NSScrollView so ImageRenderer captures full content cleanly)
+        let todayEvents = mockVM.eventsToday()
+        let todayTodos = mockVM.todosToday()
+        let doneCount = todayTodos.filter(\.isCompleted).count
+        let lightView = ZStack(alignment: .bottomTrailing) {
+            VStack(spacing: 0) {
+                HeaderBar(showSettings: .constant(false), showInsights: .constant(false))
+                    .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
+                HStack(spacing: 4) {
+                    ForEach(AppTab.allCases, id: \.self) { tab in
+                        HStack(spacing: 6) {
+                            Image(systemName: tab.icon).font(.system(size: 12, weight: .medium))
+                            Text(L10n.tabTitle(tab, language: .zh))
+                                .font(.system(size: 13, weight: tab == .today ? .semibold : .regular))
+                        }
+                        .foregroundColor(tab == .today ? .accentColor : .secondary)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .background(tab == .today ? Color.accentColor.opacity(0.13) : Color.clear, in: Capsule())
+                    }
+                }
+                .padding(4)
+                .background(Color.primary.opacity(0.05), in: Capsule())
+                .padding(.horizontal, 18).padding(.bottom, 10)
+                Divider().opacity(0.12)
+                VStack(alignment: .leading, spacing: 10) {
+                    TodaySummaryCard(
+                        events: todayEvents.count,
+                        done: doneCount,
+                        total: todayTodos.count,
+                        overdue: 0,
+                        progress: Double(doneCount) / Double(max(1, todayTodos.count)),
+                        focusStats: mockTimer.todayStats,
+                        language: .zh,
+                        copiedReport: false,
+                        onCopyReport: {}
+                    )
+                    SectionLabel(text: "日程", icon: "calendar", color: .blue)
+                    ForEach(todayEvents.prefix(2)) { EventRow(event: $0) }
+                    SectionLabel(text: "待办", icon: "checkmark.circle", color: .green)
+                    ForEach(todayTodos.prefix(2)) { TodoDetailRow(item: $0) }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 18).padding(.vertical, 14)
+            }
+            VoiceButton().padding(18)
+        }
+        .environmentObject(mockVM)
+        .environmentObject(mockSettings)
+        .environmentObject(mockTimer)
+        .frame(width: 360, height: 680)
+        .background(Color(red: 0.97, green: 0.98, blue: 1.0), in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.black.opacity(0.08), lineWidth: 1))
+        .clipped()
+        .padding(24)
+        .background(
+            LinearGradient(
+                colors: [Color(red: 0.85, green: 0.91, blue: 1.0), Color(red: 0.93, green: 0.95, blue: 0.99)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+        )
+        .environment(\.colorScheme, .light)
+        try renderPNG(lightView, to: dirURL.appendingPathComponent("today-light.png"))
+
+        // 2. Dark Focus + Timeline Sidebar
+        mockSettings.appearanceMode = .dark
+        mockTimer.start(todo: mockVM.todos[0], durationMinutes: 25)
+        mockTimer.remainingSeconds = 18 * 60 + 42
+        mockTimer.togglePause()
+        let darkView = VStack(spacing: 0) {
+            HeaderBar(showSettings: .constant(false), showInsights: .constant(false))
+                .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 10)
+            FocusTimerBanner()
+                .padding(.horizontal, 18).padding(.bottom, 10)
+            Divider().opacity(0.15)
+            DayTimelineView(events: todayEvents, todos: todayTodos, language: .zh) { _ in }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+            Spacer(minLength: 0)
+        }
+        .environmentObject(mockVM)
+        .environmentObject(mockSettings)
+        .environmentObject(mockTimer)
+        .frame(width: 360, height: 680, alignment: .top)
+        .background(Color(red: 0.13, green: 0.14, blue: 0.17), in: RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.1), lineWidth: 1))
+        .clipped()
+        .padding(24)
+        .background(
+            LinearGradient(
+                colors: [Color(red: 0.08, green: 0.10, blue: 0.18), Color(red: 0.14, green: 0.12, blue: 0.22)],
+                startPoint: .topLeading, endPoint: .bottomTrailing
+            )
+        )
+        .environment(\.colorScheme, .dark)
+        try renderPNG(darkView, to: dirURL.appendingPathComponent("timeline-dark.png"))
+
+        // 3. 7-Day Time Insights
+        mockSettings.appearanceMode = .light
+        let insightsView = InsightsView(isPresented: .constant(true))
+            .environmentObject(mockVM)
+            .environmentObject(mockSettings)
+            .environmentObject(mockTimer)
+            .background(Color(NSColor.windowBackgroundColor), in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+            .padding(24)
+            .background(
+                LinearGradient(
+                    colors: [Color(red: 0.90, green: 0.94, blue: 1.0), Color(red: 0.96, green: 0.95, blue: 0.99)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                )
+            )
+            .environment(\.colorScheme, .light)
+        try renderPNG(insightsView, to: dirURL.appendingPathComponent("insights.png"))
+    }
+
+    @MainActor
+    private func renderPNG<V: View>(_ view: V, to url: URL) throws {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2.0
+        guard let cgImage = renderer.cgImage else {
+            XCTFail("Failed to render screenshot at \(url.lastPathComponent)")
+            return
+        }
+        let rep = NSBitmapImageRep(cgImage: cgImage)
+        guard let data = rep.representation(using: .png, properties: [:]) else {
+            XCTFail("Failed to encode PNG for \(url.lastPathComponent)")
+            return
+        }
+        try data.write(to: url)
     }
 }

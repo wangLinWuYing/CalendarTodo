@@ -74,4 +74,35 @@ enum ReportExporter {
         }
         return lines.joined(separator: "\n")
     }
+
+    static func weeklyMarkdown(insights: WeeklyInsights, language: AppLanguage = .zh) -> String {
+        var lines: [String] = []
+        let rate = Int(insights.completionRate * 100)
+        if language.isEnglish {
+            lines.append("# Weekly Time & Todo Report")
+            lines.append("")
+            lines.append("- Meetings: \(TimeInsightsAnalyzer.formatDuration(insights.totalMeetingMinutes, language: .en))")
+            lines.append("- Deep Focus: \(TimeInsightsAnalyzer.formatDuration(insights.totalFocusMinutes, language: .en))")
+            lines.append("- Todos Completed: \(insights.totalCompletedTodos)/\(insights.totalTodos) (\(rate)%)")
+            lines.append("")
+            lines.append("| Day | Meetings | Focus | Todos |")
+            lines.append("| --- | --- | --- | --- |")
+            for day in insights.days {
+                lines.append("| \(day.id) (\(day.weekdayLabel)) | \(day.meetingMinutes)m | \(day.focusMinutes)m | \(day.completedTodos)/\(day.totalTodos) |")
+            }
+        } else {
+            lines.append("# 近 7 天时间与待办周报")
+            lines.append("")
+            lines.append("- 日程会议总时长：\(TimeInsightsAnalyzer.formatDuration(insights.totalMeetingMinutes, language: .zh))")
+            lines.append("- 深度专注总时长：\(TimeInsightsAnalyzer.formatDuration(insights.totalFocusMinutes, language: .zh))")
+            lines.append("- 待办完成情况：\(insights.totalCompletedTodos)/\(insights.totalTodos)（完成率 \(rate)%）")
+            lines.append("")
+            lines.append("| 日期 | 会议 | 专注 | 待办完成 |")
+            lines.append("| --- | --- | --- | --- |")
+            for day in insights.days {
+                lines.append("| \(day.id) (\(day.weekdayLabel)) | \(day.meetingMinutes) 分钟 | \(day.focusMinutes) 分钟 | \(day.completedTodos)/\(day.totalTodos) |")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
 }

@@ -251,4 +251,5 @@ extension Notification.Name {
     static let calendarTodoOpenNewTodo = Notification.Name("CalendarTodoOpenNewTodo")
     static let calendarTodoFocusSearch = Notification.Name("CalendarTodoFocusSearch")
     static let calendarTodoSelectTab = Notification.Name("CalendarTodoSelectTab")
+    static let calendarTodoOpenInsights = Notification.Name("CalendarTodoOpenInsights")
 }
