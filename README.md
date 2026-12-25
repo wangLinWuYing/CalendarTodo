@@ -70,7 +70,7 @@ xcodebuild build -project CalendarTodo.xcodeproj -scheme CalendarTodo -configura
 
 ## LocalSuite 原生效率生态
 
-CalendarTodo 是零依赖、纯本地 macOS 效率四件套的规划与专注中枢，四款单品均可独立使用，组合安装可自动激活双向联动：
+CalendarTodo 是零依赖、纯本地 macOS 效率四件套 [LocalSuite](https://wanglinwuying.github.io/LocalSuite/)（[总览仓库](https://github.com/wangLinWuYing/LocalSuite)）的规划与专注中枢，四款单品均可独立使用，组合安装可自动激活双向联动：
 
 | 应用 | 定位 | 与 CalendarTodo 的联动 |
 | --- | --- | --- |
