@@ -1,0 +1,221 @@
+import Foundation
+import SwiftUI
+import ServiceManagement
+import Carbon.HIToolbox
+
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case system
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .system: return "跟随系统"
+        case .light: return "浅色"
+        case .dark: return "深色"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .system: return "circle.lefthalf.filled"
+        case .light: return "sun.max.fill"
+        case .dark: return "moon.fill"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    var next: AppearanceMode {
+        switch self {
+        case .system: return .light
+        case .light: return .dark
+        case .dark: return .system
+        }
+    }
+}
+
+enum PanelEdge: String, CaseIterable, Identifiable {
+    case right
+    case left
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .right: return "屏幕右侧"
+        case .left: return "屏幕左侧"
+        }
+    }
+}
+
+enum MenuBarDisplayMode: String, CaseIterable, Identifiable {
+    case iconOnly
+    case nextEvent
+    case todoCount
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .iconOnly: return "仅图标"
+        case .nextEvent: return "下一个日程"
+        case .todoCount: return "今日待办数"
+        }
+    }
+}
+
+enum HotKeyPreset: String, CaseIterable, Identifiable {
+    case optionSpace
+    case commandShiftC
+    case optionC
+    case disabled
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .optionSpace: return "⌥ Space"
+        case .commandShiftC: return "⌘ ⇧ C"
+        case .optionC: return "⌥ C"
+        case .disabled: return "关闭"
+        }
+    }
+
+    var carbonSpec: (keyCode: UInt32, modifiers: UInt32)? {
+        switch self {
+        case .optionSpace:
+            return (UInt32(kVK_Space), UInt32(optionKey))
+        case .commandShiftC:
+            return (UInt32(kVK_ANSI_C), UInt32(cmdKey | shiftKey))
+        case .optionC:
+            return (UInt32(kVK_ANSI_C), UInt32(optionKey))
+        case .disabled:
+            return nil
+        }
+    }
+}
+
+final class AppSettings: ObservableObject {
+    private enum Keys {
+        static let appearance = "settings.appearanceMode"
+        static let panelEdge = "settings.panelEdge"
+        static let edgeTriggerEnabled = "settings.edgeTriggerEnabled"
+        static let pauseEdgeInFullscreen = "settings.pauseEdgeInFullscreen"
+        static let edgeHoverDelayMs = "settings.edgeHoverDelayMs"
+        static let menuBarDisplayMode = "settings.menuBarDisplayMode"
+        static let hotKeyPreset = "settings.hotKeyPreset"
+    }
+
+    private let defaults: UserDefaults
+
+    @Published var appearanceMode: AppearanceMode {
+        didSet { defaults.set(appearanceMode.rawValue, forKey: Keys.appearance) }
+    }
+    @Published var panelEdge: PanelEdge {
+        didSet { defaults.set(panelEdge.rawValue, forKey: Keys.panelEdge) }
+    }
+    @Published var edgeTriggerEnabled: Bool {
+        didSet { defaults.set(edgeTriggerEnabled, forKey: Keys.edgeTriggerEnabled) }
+    }
+    @Published var pauseEdgeInFullscreen: Bool {
+        didSet { defaults.set(pauseEdgeInFullscreen, forKey: Keys.pauseEdgeInFullscreen) }
+    }
+    @Published var edgeHoverDelayMs: Double {
+        didSet { defaults.set(edgeHoverDelayMs, forKey: Keys.edgeHoverDelayMs) }
+    }
+    @Published var menuBarDisplayMode: MenuBarDisplayMode {
+        didSet { defaults.set(menuBarDisplayMode.rawValue, forKey: Keys.menuBarDisplayMode) }
+    }
+    @Published var hotKeyPreset: HotKeyPreset {
+        didSet { defaults.set(hotKeyPreset.rawValue, forKey: Keys.hotKeyPreset) }
+    }
+    @Published var launchAtLogin: Bool = false
+    @Published var launchAtLoginError: String = ""
+
+    init(userDefaults: UserDefaults = .standard, syncLoginItem: Bool = true) {
+        self.defaults = userDefaults
+
+        self.appearanceMode = AppearanceMode(rawValue: userDefaults.string(forKey: Keys.appearance) ?? "") ?? .system
+        self.panelEdge = PanelEdge(rawValue: userDefaults.string(forKey: Keys.panelEdge) ?? "") ?? .right
+        self.edgeTriggerEnabled = userDefaults.object(forKey: Keys.edgeTriggerEnabled) as? Bool ?? true
+        self.pauseEdgeInFullscreen = userDefaults.object(forKey: Keys.pauseEdgeInFullscreen) as? Bool ?? true
+        self.edgeHoverDelayMs = userDefaults.object(forKey: Keys.edgeHoverDelayMs) as? Double ?? 0
+        self.menuBarDisplayMode = MenuBarDisplayMode(rawValue: userDefaults.string(forKey: Keys.menuBarDisplayMode) ?? "") ?? .nextEvent
+        self.hotKeyPreset = HotKeyPreset(rawValue: userDefaults.string(forKey: Keys.hotKeyPreset) ?? "") ?? .optionSpace
+
+        if syncLoginItem {
+            refreshLaunchAtLoginStatus()
+        }
+    }
+
+    func refreshLaunchAtLoginStatus() {
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        launchAtLoginError = ""
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            refreshLaunchAtLoginStatus()
+        } catch {
+            launchAtLoginError = "更新开机启动失败：\(error.localizedDescription)"
+            refreshLaunchAtLoginStatus()
+        }
+    }
+}
+
+enum MenuBarSummaryFormatter {
+    static func title(
+        mode: MenuBarDisplayMode,
+        events: [CalendarEvent],
+        todos: [TodoItem],
+        now: Date = Date()
+    ) -> String {
+        let cal = Calendar.current
+        switch mode {
+        case .iconOnly:
+            return ""
+        case .todoCount:
+            let remaining = todos.filter { !$0.isCompleted && cal.isDateInToday($0.date) }.count
+            return remaining > 0 ? " \(remaining)" : ""
+        case .nextEvent:
+            let todayStart = cal.startOfDay(for: now)
+            let tomorrowStart = cal.date(byAdding: .day, value: 1, to: todayStart)!
+            let timedToday = events
+                .filter { !$0.isAllDay && $0.startDate < tomorrowStart && $0.endDate > now }
+                .sorted { $0.startDate < $1.startDate }
+
+            guard let event = timedToday.first else { return "" }
+            let shortTitle = truncated(event.title, maxLength: 10)
+            if event.startDate <= now {
+                return " 进行中 \(shortTitle)"
+            }
+            let minutes = max(1, Int(ceil(event.startDate.timeIntervalSince(now) / 60)))
+            if minutes < 60 {
+                return " \(minutes)m \(shortTitle)"
+            }
+            let hours = minutes / 60
+            let rem = minutes % 60
+            return rem == 0 ? " \(hours)h \(shortTitle)" : " \(hours)h\(rem)m \(shortTitle)"
+        }
+    }
+
+    private static func truncated(_ value: String, maxLength: Int) -> String {
+        let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.count > maxLength else { return clean }
+        return String(clean.prefix(maxLength)) + "…"
+    }
+}

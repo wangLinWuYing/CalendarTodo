@@ -5,6 +5,7 @@ struct TodosTab: View {
     @State private var filter = 0
     @State private var showAdd = false
     @State private var query = ""
+    @FocusState private var searchFocused: Bool
 
     private var items: [TodoItem] {
         let filtered: [TodoItem]
@@ -53,6 +54,7 @@ struct TodosTab: View {
                     TextField("搜索待办", text: $query)
                         .textFieldStyle(.plain)
                         .font(.system(size: 13))
+                        .focused($searchFocused)
                     if !query.isEmpty {
                         Button(action: { query = "" }) {
                             Image(systemName: "xmark.circle.fill")
@@ -87,6 +89,13 @@ struct TodosTab: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoPanelWillHide)) { _ in
             showAdd = false
+            searchFocused = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarTodoOpenNewTodo)) { _ in
+            showAdd = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarTodoFocusSearch)) { _ in
+            searchFocused = true
         }
     }
 

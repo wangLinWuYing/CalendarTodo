@@ -1,14 +1,27 @@
 import AppKit
+import Combine
 
 class AppDelegate: NSObject, NSApplicationDelegate {
+    var vm: AppViewModel?
+    var settings: AppSettings?
     var panelController: EdgePanelController?
     var statusItem: NSStatusItem?
+    private let hotKeyManager = HotKeyManager()
+    private var cancellables: Set<AnyCancellable> = []
+    private var statusBarTimer: Timer?
+
     private lazy var statusMenu: NSMenu = {
         let menu = NSMenu()
         let toggleItem = NSMenuItem(title: "打开面板", action: #selector(showPanel), keyEquivalent: "")
         toggleItem.target = self
         menu.addItem(toggleItem)
+
+        let settingsItem = NSMenuItem(title: "偏好设置…", action: #selector(openSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
         menu.addItem(.separator())
+
         let quitItem = NSMenuItem(title: "退出", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
@@ -21,27 +34,69 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.setActivationPolicy(.accessory)
 
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let viewModel = AppViewModel()
+        let appSettings = AppSettings()
+        self.vm = viewModel
+        self.settings = appSettings
+
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let btn = statusItem?.button {
             btn.image = NSImage(systemSymbolName: "calendar.badge.clock", accessibilityDescription: "CalendarTodo")
             btn.image?.isTemplate = true
+            btn.imagePosition = .imageLeading
+            btn.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
             btn.toolTip = "CalendarTodo"
             btn.target = self
             btn.action = #selector(statusItemClicked(_:))
             btn.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
 
-        panelController = EdgePanelController()
+        panelController = EdgePanelController(vm: viewModel, settings: appSettings)
+        bindMenuBarAndHotKey(vm: viewModel, settings: appSettings)
+
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             NSApp.activate(ignoringOtherApps: true)
             self?.panelController?.showFromLaunch()
         }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        statusBarTimer?.invalidate()
+        hotKeyManager.unregister()
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         NSApp.activate(ignoringOtherApps: true)
         panelController?.showFromLaunch()
         return true
+    }
+
+    private func bindMenuBarAndHotKey(vm: AppViewModel, settings: AppSettings) {
+        Publishers.CombineLatest3(vm.$calendarEvents, vm.$todos, settings.$menuBarDisplayMode)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] events, todos, mode in
+                self?.updateStatusBarTitle(events: events, todos: todos, mode: mode)
+            }
+            .store(in: &cancellables)
+
+        settings.$hotKeyPreset
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] preset in
+                self?.hotKeyManager.register(preset: preset) { [weak self] in
+                    self?.panelController?.toggleFromTrigger()
+                }
+            }
+            .store(in: &cancellables)
+
+        statusBarTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            guard let self, let vm = self.vm, let settings = self.settings else { return }
+            self.updateStatusBarTitle(events: vm.calendarEvents, todos: vm.todos, mode: settings.menuBarDisplayMode)
+        }
+    }
+
+    private func updateStatusBarTitle(events: [CalendarEvent], todos: [TodoItem], mode: MenuBarDisplayMode) {
+        guard let button = statusItem?.button else { return }
+        button.title = MenuBarSummaryFormatter.title(mode: mode, events: events, todos: todos)
     }
 
     @objc private func statusItemClicked(_ sender: NSStatusBarButton) {
@@ -58,8 +113,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         panelController?.showFromLaunch()
     }
 
+    @objc private func openSettings() {
+        panelController?.showAndOpenSettings()
+    }
+
     @objc private func togglePanel() {
-        panelController?.toggleFromStatusItem()
+        panelController?.toggleFromTrigger()
     }
 
     @objc private func quit() {

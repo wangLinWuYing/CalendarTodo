@@ -9,19 +9,33 @@ final class EdgePanel: NSPanel {
 class EdgePanelController {
     private var panel: NSPanel!
     private var globalMouseMonitor: Any?
+    private var hideObserver: NSObjectProtocol?
     private var isVisible = false
     private var activeScreen: NSScreen?
+    private var activeEdge: PanelEdge = .right
+    private var showWorkItem: DispatchWorkItem?
     private var hideWorkItem: DispatchWorkItem?
-    private let vm = AppViewModel()
+    private let vm: AppViewModel
+    private let settings: AppSettings
     private let panelWidth: CGFloat = 360
     private let edgeHoverWidth: CGFloat = 16
 
-    init() {
+    init(vm: AppViewModel, settings: AppSettings) {
+        self.vm = vm
+        self.settings = settings
         setupPanel()
         setupMouseMonitor()
+        hideObserver = NotificationCenter.default.addObserver(
+            forName: .calendarTodoRequestHidePanel,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.hidePanel()
+        }
     }
 
-    func toggleFromStatusItem() {
+    func toggleFromTrigger() {
+        showWorkItem?.cancel()
         hideWorkItem?.cancel()
         if isVisible {
             hidePanel()
@@ -31,15 +45,24 @@ class EdgePanelController {
     }
 
     func showFromLaunch() {
+        showWorkItem?.cancel()
         hideWorkItem?.cancel()
         showPanel(on: screenForPanel())
+    }
+
+    func showAndOpenSettings() {
+        showFromLaunch()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            NotificationCenter.default.post(name: .calendarTodoOpenSettings, object: nil)
+        }
     }
 
     private func setupPanel() {
         guard let screen = screenForPanel() else { return }
         let sf = screen.visibleFrame
         let height = panelHeight(for: screen)
-        let offscreenFrame = NSRect(x: screen.frame.maxX + 1, y: sf.midY - height / 2,
+        let offscreenX = hiddenOriginX(for: screen, edge: settings.panelEdge)
+        let offscreenFrame = NSRect(x: offscreenX, y: sf.midY - height / 2,
                                     width: panelWidth, height: height)
 
         panel = EdgePanel(contentRect: offscreenFrame,
@@ -51,7 +74,9 @@ class EdgePanelController {
         panel.hasShadow = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
-        let root = ContentView().environmentObject(vm)
+        let root = ContentView()
+            .environmentObject(vm)
+            .environmentObject(settings)
         let hosting = NSHostingView(rootView: root)
         hosting.frame = panel.contentView!.bounds
         hosting.autoresizingMask = [.width, .height]
@@ -67,19 +92,49 @@ class EdgePanelController {
     private func handleMouseMoved() {
         let mouse = NSEvent.mouseLocation
         guard let screen = screen(containing: mouse) ?? NSScreen.main else { return }
-        let triggerX = screen.frame.maxX - edgeHoverWidth
 
-        if mouse.x >= triggerX {
+        let inEdgeZone: Bool
+        switch settings.panelEdge {
+        case .right:
+            inEdgeZone = mouse.x >= screen.frame.maxX - edgeHoverWidth
+        case .left:
+            inEdgeZone = mouse.x <= screen.frame.minX + edgeHoverWidth
+        }
+
+        if inEdgeZone {
+            guard settings.edgeTriggerEnabled else { return }
+            if settings.pauseEdgeInFullscreen && isFullscreenSpace(on: screen) {
+                return
+            }
             hideWorkItem?.cancel()
-            showPanel(on: screen)
-        } else if isVisible {
-            let expanded = panel.frame.insetBy(dx: -30, dy: -30)
-            if !expanded.contains(mouse) {
-                scheduleHide()
-            } else {
-                hideWorkItem?.cancel()
+            scheduleShow(on: screen)
+        } else {
+            showWorkItem?.cancel()
+            if isVisible {
+                let expanded = panel.frame.insetBy(dx: -30, dy: -30)
+                if !expanded.contains(mouse) {
+                    scheduleHide()
+                } else {
+                    hideWorkItem?.cancel()
+                }
             }
         }
+    }
+
+    private func scheduleShow(on screen: NSScreen) {
+        guard !isVisible else { return }
+        let delay = settings.edgeHoverDelayMs / 1000.0
+        if delay <= 0 {
+            showPanel(on: screen)
+            return
+        }
+        guard showWorkItem == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.showWorkItem = nil
+            self?.showPanel(on: screen)
+        }
+        showWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func scheduleHide() {
@@ -93,16 +148,19 @@ class EdgePanelController {
         guard !isVisible else { return }
         guard let screen = targetScreen ?? screenForPanel() else { return }
 
+        let edge = settings.panelEdge
         isVisible = true
         activeScreen = screen
+        activeEdge = edge
 
         let sf = screen.visibleFrame
         let height = panelHeight(for: screen)
-        let visibleFrame = NSRect(x: screen.frame.maxX - panelWidth - 12,
+        let visibleFrame = NSRect(x: visibleOriginX(for: screen, edge: edge),
                                   y: sf.midY - height / 2,
                                   width: panelWidth, height: height)
+        let startX = hiddenOriginX(for: screen, edge: edge)
 
-        panel.setFrame(NSRect(x: screen.frame.maxX + 1, y: visibleFrame.origin.y,
+        panel.setFrame(NSRect(x: startX, y: visibleFrame.origin.y,
                               width: panelWidth, height: height), display: false)
         panel.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
@@ -116,6 +174,8 @@ class EdgePanelController {
     }
 
     private func hidePanel() {
+        showWorkItem?.cancel()
+        showWorkItem = nil
         guard isVisible else { return }
         isVisible = false
         NotificationCenter.default.post(name: .calendarTodoPanelWillHide, object: nil)
@@ -125,7 +185,8 @@ class EdgePanelController {
             activeScreen = nil
             return
         }
-        let hiddenFrame = NSRect(x: screen.frame.maxX + 1, y: panel.frame.origin.y,
+        let hiddenFrame = NSRect(x: hiddenOriginX(for: screen, edge: activeEdge),
+                                 y: panel.frame.origin.y,
                                  width: panelWidth, height: panel.frame.height)
 
         NSAnimationContext.runAnimationGroup({ ctx in
@@ -141,6 +202,29 @@ class EdgePanelController {
 
     deinit {
         if let m = globalMouseMonitor { NSEvent.removeMonitor(m) }
+        if let hideObserver { NotificationCenter.default.removeObserver(hideObserver) }
+        showWorkItem?.cancel()
+        hideWorkItem?.cancel()
+    }
+
+    private func visibleOriginX(for screen: NSScreen, edge: PanelEdge) -> CGFloat {
+        switch edge {
+        case .right: return screen.frame.maxX - panelWidth - 12
+        case .left: return screen.frame.minX + 12
+        }
+    }
+
+    private func hiddenOriginX(for screen: NSScreen, edge: PanelEdge) -> CGFloat {
+        switch edge {
+        case .right: return screen.frame.maxX + 1
+        case .left: return screen.frame.minX - panelWidth - 1
+        }
+    }
+
+    private func isFullscreenSpace(on screen: NSScreen) -> Bool {
+        // In a native macOS fullscreen space, the menu bar is hidden so visibleFrame reaches the top of frame.
+        let topInset = screen.frame.maxY - screen.visibleFrame.maxY
+        return topInset < 2
     }
 
     private func panelHeight(for screen: NSScreen) -> CGFloat {
@@ -159,4 +243,8 @@ class EdgePanelController {
 extension Notification.Name {
     static let calendarTodoPanelWillHide = Notification.Name("CalendarTodoPanelWillHide")
     static let calendarTodoParentTapped = Notification.Name("CalendarTodoParentTapped")
+    static let calendarTodoRequestHidePanel = Notification.Name("CalendarTodoRequestHidePanel")
+    static let calendarTodoOpenSettings = Notification.Name("CalendarTodoOpenSettings")
+    static let calendarTodoOpenNewTodo = Notification.Name("CalendarTodoOpenNewTodo")
+    static let calendarTodoFocusSearch = Notification.Name("CalendarTodoFocusSearch")
 }

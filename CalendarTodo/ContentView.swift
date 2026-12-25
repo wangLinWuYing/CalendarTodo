@@ -33,8 +33,11 @@ enum AppTab: String, CaseIterable {
 
 struct ContentView: View {
     @EnvironmentObject var vm: AppViewModel
+    @EnvironmentObject var settings: AppSettings
     @State private var selectedTab: AppTab = .today
+    @State private var showSettings = false
     @State private var horizontalScrollMonitor: Any?
+    @State private var keyDownMonitor: Any?
     @State private var horizontalScrollAccumulator: CGFloat = 0
     @State private var horizontalScrollDirection: CGFloat = 0
     @State private var horizontalScrollResetWorkItem: DispatchWorkItem?
@@ -43,7 +46,7 @@ struct ContentView: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             VStack(spacing: 0) {
-                HeaderBar()
+                HeaderBar(showSettings: $showSettings)
                     .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
                 TabBar(selected: $selectedTab, ns: tabNS)
                     .padding(.horizontal, 18).padding(.bottom, 12)
@@ -55,6 +58,7 @@ struct ContentView: View {
                     case .todos:    TodosTab()
                     }
                 }
+                .id(vm.dayTick)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .animation(.easeInOut(duration: 0.18), value: selectedTab)
             }
@@ -70,7 +74,7 @@ struct ContentView: View {
             RoundedRectangle(cornerRadius: 24)
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         )
-        .preferredColorScheme(vm.isDarkMode ? .dark : .light)
+        .preferredColorScheme(settings.appearanceMode.colorScheme)
         .simultaneousGesture(
             DragGesture(minimumDistance: 24)
                 .onEnded { value in
@@ -78,13 +82,95 @@ struct ContentView: View {
                     moveTab(value.translation.width)
                 }
         )
-        .onAppear { installHorizontalScrollMonitor() }
-        .onDisappear { removeHorizontalScrollMonitor() }
+        .sheet(isPresented: $showSettings) {
+            SettingsView(isPresented: $showSettings)
+                .environmentObject(settings)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarTodoOpenSettings)) { _ in
+            showSettings = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarTodoPanelWillHide)) { _ in
+            showSettings = false
+        }
+        .onAppear {
+            installHorizontalScrollMonitor()
+            installKeyDownMonitor()
+        }
+        .onDisappear {
+            removeHorizontalScrollMonitor()
+            removeKeyDownMonitor()
+        }
     }
 
     private func moveTab(_ direction: CGFloat) {
         withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
             selectedTab = direction < 0 ? selectedTab.next : selectedTab.previous
+        }
+    }
+
+    private func installKeyDownMonitor() {
+        guard keyDownMonitor == nil else { return }
+        keyDownMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            handleKeyDown(event) ? nil : event
+        }
+    }
+
+    private func removeKeyDownMonitor() {
+        if let keyDownMonitor {
+            NSEvent.removeMonitor(keyDownMonitor)
+            self.keyDownMonitor = nil
+        }
+    }
+
+    private func handleKeyDown(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+
+        if event.keyCode == 53 && flags.isEmpty { // Esc
+            if showSettings {
+                showSettings = false
+                return true
+            }
+            if NSApp.keyWindow?.attachedSheet != nil {
+                return false
+            }
+            NotificationCenter.default.post(name: .calendarTodoRequestHidePanel, object: nil)
+            return true
+        }
+
+        guard flags == .command, let chars = event.charactersIgnoringModifiers?.lowercased() else {
+            return false
+        }
+
+        switch chars {
+        case "1":
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { selectedTab = .today }
+            return true
+        case "2":
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { selectedTab = .upcoming }
+            return true
+        case "3":
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) { selectedTab = .todos }
+            return true
+        case "n":
+            selectedTab = .todos
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .calendarTodoOpenNewTodo, object: nil)
+            }
+            return true
+        case "f":
+            selectedTab = .todos
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .calendarTodoFocusSearch, object: nil)
+            }
+            return true
+        case "r":
+            vm.refreshAll()
+            return true
+        case ",":
+            showSettings = true
+            return true
+        default:
+            return false
         }
     }
 
@@ -141,6 +227,8 @@ struct ContentView: View {
 
 struct HeaderBar: View {
     @EnvironmentObject var vm: AppViewModel
+    @EnvironmentObject var settings: AppSettings
+    @Binding var showSettings: Bool
 
     private var greeting: String {
         let h = Calendar.current.component(.hour, from: Date())
@@ -155,26 +243,42 @@ struct HeaderBar: View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
                 Text(greeting).font(.system(size: 22, weight: .bold))
-                Text(Date(), format: .dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday())
+                Text(vm.dayTick, format: .dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday())
                     .font(.system(size: 13, weight: .medium)).foregroundColor(.secondary)
                 CalendarStatusLine()
             }
             Spacer()
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Button(action: { vm.refreshAll() }) {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(.secondary)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 34, height: 34)
                         .background(Color.primary.opacity(0.07)).clipShape(Circle())
-                }.buttonStyle(.plain).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .contentShape(Circle())
+                .help("刷新日历与待办 (⌘R)")
 
-                Button(action: { withAnimation { vm.isDarkMode.toggle() } }) {
-                    Image(systemName: vm.isDarkMode ? "sun.max.fill" : "moon.fill")
+                Button(action: { withAnimation { settings.appearanceMode = settings.appearanceMode.next } }) {
+                    Image(systemName: settings.appearanceMode.icon)
                         .font(.system(size: 13)).foregroundColor(.secondary)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 34, height: 34)
                         .background(Color.primary.opacity(0.07)).clipShape(Circle())
-                }.buttonStyle(.plain).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .contentShape(Circle())
+                .help("外观：\(settings.appearanceMode.label)")
+
+                Button(action: { showSettings = true }) {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 13)).foregroundColor(.secondary)
+                        .frame(width: 34, height: 34)
+                        .background(Color.primary.opacity(0.07)).clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .contentShape(Circle())
+                .help("偏好设置 (⌘,)")
             }
         }
     }

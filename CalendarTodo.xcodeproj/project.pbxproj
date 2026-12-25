@@ -19,6 +19,10 @@
 		B012 /* UpcomingTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A012 /* UpcomingTabView.swift */; };
 		B013 /* TodosTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A013 /* TodosTabView.swift */; };
 		B014 /* SharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A014 /* SharedComponents.swift */; };
+		B015 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A015 /* AppSettings.swift */; };
+		B016 /* HotKeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A016 /* HotKeyManager.swift */; };
+		B017 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A017 /* SettingsView.swift */; };
+		B018 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = A018 /* AppIcon.icns */; };
 		B101 /* CalendarTodoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A101 /* CalendarTodoTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -45,6 +49,10 @@
 		A012 /* UpcomingTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpcomingTabView.swift; sourceTree = "<group>"; };
 		A013 /* TodosTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodosTabView.swift; sourceTree = "<group>"; };
 		A014 /* SharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedComponents.swift; sourceTree = "<group>"; };
+		A015 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		A016 /* HotKeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyManager.swift; sourceTree = "<group>"; };
+		A017 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A018 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = Resources/AppIcon.icns; sourceTree = "<group>"; };
 		A101 /* CalendarTodoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarTodoTests.swift; sourceTree = "<group>"; };
 		PROD /* CalendarTodo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CalendarTodo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		PROD2 /* CalendarTodoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CalendarTodoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -91,7 +99,9 @@
 				A002,
 				A008,
 				A009,
+				A018,
 				MODGRP,
+				SVCGRP,
 				VMGRP,
 				VIEWGRP,
 			);
@@ -110,8 +120,17 @@
 			isa = PBXGroup;
 			children = (
 				A003,
+				A015,
 			);
 			path = Models;
+			sourceTree = "<group>";
+		};
+		SVCGRP = {
+			isa = PBXGroup;
+			children = (
+				A016,
+			);
+			path = Services;
 			sourceTree = "<group>";
 		};
 		VMGRP = {
@@ -129,6 +148,7 @@
 				A012,
 				A013,
 				A014,
+				A017,
 				A007,
 				A010,
 			);
@@ -212,7 +232,9 @@
 		RES1 = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = ();
+			files = (
+				B018,
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -234,6 +256,9 @@
 				B012,
 				B013,
 				B014,
+				B015,
+				B016,
+				B017,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -380,10 +405,11 @@
 				CODE_SIGN_ENTITLEMENTS = "";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleIconFile = "AppIcon.icns";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "需要访问日历以显示您的日程";
 				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "需要访问提醒事项以同步您的待办";
@@ -394,7 +420,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -410,10 +436,11 @@
 				CODE_SIGN_ENTITLEMENTS = "";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleIconFile = "AppIcon.icns";
 				INFOPLIST_KEY_LSUIElement = YES;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "需要访问日历以显示您的日程";
 				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "需要访问提醒事项以同步您的待办";
@@ -424,7 +451,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -437,10 +464,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodoTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -453,10 +480,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodoTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;

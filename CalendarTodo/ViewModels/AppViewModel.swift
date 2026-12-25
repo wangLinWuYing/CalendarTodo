@@ -1,5 +1,6 @@
 import Foundation
 import EventKit
+import AppKit
 
 enum CalendarAccessState {
     case unknown
@@ -35,15 +36,20 @@ enum CalendarAccessState {
 class AppViewModel: ObservableObject {
     @Published var todos: [TodoItem] = []
     @Published var calendarEvents: [CalendarEvent] = []
-    @Published var isDarkMode: Bool = false
     @Published var calendarAccess: CalendarAccessState = .unknown
     @Published var remindersAccess: CalendarAccessState = .unknown
     @Published var lastCalendarRefresh: Date?
     @Published var lastRemindersRefresh: Date?
+    @Published var dayTick: Date = Date()
 
     private let todosKey = "todos_data"
     private let userDefaults: UserDefaults
     private let eventStore = EKEventStore()
+    private var storeObserver: NSObjectProtocol?
+    private var dayChangeObserver: NSObjectProtocol?
+    private var wakeObserver: NSObjectProtocol?
+    private var refreshDebounceWorkItem: DispatchWorkItem?
+    private var midnightTimer: Timer?
 
     init(userDefaults: UserDefaults = .standard, autoSync: Bool = true) {
         self.userDefaults = userDefaults
@@ -51,7 +57,73 @@ class AppViewModel: ObservableObject {
         if autoSync {
             requestCalendarAccess()
             requestRemindersAccess()
+            installObservers()
+            scheduleMidnightRefresh()
         }
+    }
+
+    deinit {
+        if let storeObserver { NotificationCenter.default.removeObserver(storeObserver) }
+        if let dayChangeObserver { NotificationCenter.default.removeObserver(dayChangeObserver) }
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        refreshDebounceWorkItem?.cancel()
+        midnightTimer?.invalidate()
+    }
+
+    // MARK: - Live Observers & Midnight Refresh
+
+    private func installObservers() {
+        storeObserver = NotificationCenter.default.addObserver(
+            forName: .EKEventStoreChanged,
+            object: eventStore,
+            queue: .main
+        ) { [weak self] _ in
+            self?.scheduleDebouncedSync()
+        }
+
+        dayChangeObserver = NotificationCenter.default.addObserver(
+            forName: .NSCalendarDayChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleDayBoundaryPassed()
+        }
+
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleDayBoundaryPassed()
+        }
+    }
+
+    private func scheduleDebouncedSync() {
+        refreshDebounceWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            if case .granted = self.calendarAccess { self.fetchEvents() }
+            if case .granted = self.remindersAccess { self.fetchReminders() }
+        }
+        refreshDebounceWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+    }
+
+    private func scheduleMidnightRefresh() {
+        midnightTimer?.invalidate()
+        let cal = Calendar.current
+        let now = Date()
+        guard let tomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now)) else { return }
+        let interval = max(5, tomorrow.timeIntervalSince(now) + 1)
+        midnightTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
+            self?.handleDayBoundaryPassed()
+        }
+    }
+
+    private func handleDayBoundaryPassed() {
+        dayTick = Date()
+        scheduleDebouncedSync()
+        scheduleMidnightRefresh()
     }
 
     // MARK: - Calendar
@@ -81,6 +153,7 @@ class AppViewModel: ObservableObject {
     }
 
     func refreshAll() {
+        dayTick = Date()
         refreshCalendar()
         refreshReminders()
     }

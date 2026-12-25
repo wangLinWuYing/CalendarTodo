@@ -108,4 +108,52 @@ final class CalendarTodoTests: XCTestCase {
         XCTAssertFalse(CalendarAccessState.granted.needsAttention)
         XCTAssertEqual(CalendarAccessState.denied.message(subject: "提醒事项"), "未获得提醒事项权限")
     }
+
+    func testAppSettingsPersistenceAndAppearanceCycle() {
+        let s1 = AppSettings(userDefaults: defaults, syncLoginItem: false)
+        XCTAssertEqual(s1.appearanceMode, .system)
+        XCTAssertEqual(s1.panelEdge, .right)
+        XCTAssertTrue(s1.edgeTriggerEnabled)
+        XCTAssertTrue(s1.pauseEdgeInFullscreen)
+        XCTAssertEqual(s1.hotKeyPreset, .optionSpace)
+        XCTAssertEqual(s1.menuBarDisplayMode, .nextEvent)
+
+        s1.appearanceMode = s1.appearanceMode.next
+        XCTAssertEqual(s1.appearanceMode, .light)
+        s1.appearanceMode = s1.appearanceMode.next
+        XCTAssertEqual(s1.appearanceMode, .dark)
+        s1.panelEdge = .left
+        s1.edgeHoverDelayMs = 150
+        s1.pauseEdgeInFullscreen = false
+        s1.hotKeyPreset = .commandShiftC
+        s1.menuBarDisplayMode = .todoCount
+
+        let s2 = AppSettings(userDefaults: defaults, syncLoginItem: false)
+        XCTAssertEqual(s2.appearanceMode, .dark)
+        XCTAssertEqual(s2.panelEdge, .left)
+        XCTAssertEqual(s2.edgeHoverDelayMs, 150)
+        XCTAssertFalse(s2.pauseEdgeInFullscreen)
+        XCTAssertEqual(s2.hotKeyPreset, .commandShiftC)
+        XCTAssertEqual(s2.menuBarDisplayMode, .todoCount)
+        XCTAssertNotNil(HotKeyPreset.optionSpace.carbonSpec)
+        XCTAssertNil(HotKeyPreset.disabled.carbonSpec)
+    }
+
+    func testMenuBarSummaryFormatter() {
+        let cal = Calendar.current
+        let base = cal.date(bySettingHour: 10, minute: 0, second: 0, of: Date())!
+        let allDay = CalendarEvent(id: "a", title: "全天纪念日", startDate: cal.startOfDay(for: base), endDate: cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: base))!, isAllDay: true, calendar: "个人", color: nil)
+        let soon = CalendarEvent(id: "b", title: "产品周会讨论", startDate: base.addingTimeInterval(15 * 60), endDate: base.addingTimeInterval(45 * 60), isAllDay: false, calendar: "工作", color: nil)
+        let ongoing = CalendarEvent(id: "c", title: "站会", startDate: base.addingTimeInterval(-5 * 60), endDate: base.addingTimeInterval(25 * 60), isAllDay: false, calendar: "工作", color: nil)
+        let todos = [
+            TodoItem(title: "未完成1", date: base, isCompleted: false),
+            TodoItem(title: "已完成", date: base, isCompleted: true),
+            TodoItem(title: "未完成2", date: base, isCompleted: false)
+        ]
+
+        XCTAssertEqual(MenuBarSummaryFormatter.title(mode: .iconOnly, events: [soon], todos: todos, now: base), "")
+        XCTAssertEqual(MenuBarSummaryFormatter.title(mode: .todoCount, events: [soon], todos: todos, now: base), " 2")
+        XCTAssertEqual(MenuBarSummaryFormatter.title(mode: .nextEvent, events: [allDay, soon], todos: todos, now: base), " 15m 产品周会讨论")
+        XCTAssertEqual(MenuBarSummaryFormatter.title(mode: .nextEvent, events: [ongoing, soon], todos: todos, now: base), " 进行中 站会")
+    }
 }

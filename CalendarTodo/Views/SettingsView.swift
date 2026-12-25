@@ -1,0 +1,154 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @EnvironmentObject var settings: AppSettings
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("偏好设置")
+                    .font(.system(size: 16, weight: .semibold))
+                Spacer()
+                Button(action: { isPresented = false }) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(Color.primary.opacity(0.06), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .contentShape(Circle())
+            }
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    settingsGroup("外观") {
+                        Picker("外观", selection: $settings.appearanceMode) {
+                            ForEach(AppearanceMode.allCases) { mode in
+                                Text(mode.label).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                    }
+
+                    settingsGroup("屏幕边缘侧边栏") {
+                        Toggle("启用边缘悬停滑出", isOn: $settings.edgeTriggerEnabled)
+                            .font(.system(size: 13))
+
+                        HStack {
+                            Text("停靠边缘").font(.system(size: 12)).foregroundColor(.secondary)
+                            Spacer()
+                            Picker("", selection: $settings.panelEdge) {
+                                ForEach(PanelEdge.allCases) { edge in
+                                    Text(edge.label).tag(edge)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 150)
+                        }
+                        .disabled(!settings.edgeTriggerEnabled)
+
+                        HStack {
+                            Text("悬停触发延迟").font(.system(size: 12)).foregroundColor(.secondary)
+                            Spacer()
+                            Picker("", selection: $settings.edgeHoverDelayMs) {
+                                Text("即时").tag(0.0)
+                                Text("150ms").tag(150.0)
+                                Text("300ms").tag(300.0)
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 165)
+                        }
+                        .disabled(!settings.edgeTriggerEnabled)
+
+                        Toggle("全屏应用时暂停边缘触发", isOn: $settings.pauseEdgeInFullscreen)
+                            .font(.system(size: 13))
+                            .disabled(!settings.edgeTriggerEnabled)
+                    }
+
+                    settingsGroup("快捷键与菜单栏") {
+                        HStack {
+                            Text("全局唤出快捷键").font(.system(size: 12)).foregroundColor(.secondary)
+                            Spacer()
+                            Picker("", selection: $settings.hotKeyPreset) {
+                                ForEach(HotKeyPreset.allCases) { preset in
+                                    Text(preset.label).tag(preset)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 120)
+                        }
+
+                        HStack {
+                            Text("菜单栏显示").font(.system(size: 12)).foregroundColor(.secondary)
+                            Spacer()
+                            Picker("", selection: $settings.menuBarDisplayMode) {
+                                ForEach(MenuBarDisplayMode.allCases) { mode in
+                                    Text(mode.label).tag(mode)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 120)
+                        }
+                    }
+
+                    settingsGroup("系统") {
+                        Toggle("开机自动启动", isOn: Binding(
+                            get: { settings.launchAtLogin },
+                            set: { settings.setLaunchAtLogin($0) }
+                        ))
+                        .font(.system(size: 13))
+
+                        if !settings.launchAtLoginError.isEmpty {
+                            Text(settings.launchAtLoginError)
+                                .font(.system(size: 11))
+                                .foregroundColor(.red)
+                        }
+                    }
+
+                    settingsGroup("面板内快捷键") {
+                        VStack(alignment: .leading, spacing: 5) {
+                            shortcutRow("⌘ 1 / 2 / 3", "切换 今天 / 接下来 / 待办")
+                            shortcutRow("⌘ N", "新建待办")
+                            shortcutRow("⌘ F", "搜索待办")
+                            shortcutRow("⌘ R", "立即同步日历与提醒事项")
+                            shortcutRow("⌘ ,", "打开偏好设置")
+                            shortcutRow("Esc", "收起侧边栏")
+                        }
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .frame(width: 332, height: 470)
+        .onAppear { settings.refreshLaunchAtLoginStatus() }
+    }
+
+    private func settingsGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                content()
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private func shortcutRow(_ keys: String, _ desc: String) -> some View {
+        HStack {
+            Text(desc).font(.system(size: 12)).foregroundColor(.secondary)
+            Spacer()
+            Text(keys)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
+        }
+    }
+}
