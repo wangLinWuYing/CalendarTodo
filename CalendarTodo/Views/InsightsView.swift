@@ -27,6 +27,10 @@ struct InsightsView: View {
         previewActivitySnapshot ?? SuiteBridge.loadActivityLoggerSnapshot()
     }
 
+    private var markWriteSnapshot: MarkWriteBridgeSnapshot? {
+        SuiteBridge.loadMarkWriteSnapshot()
+    }
+
     private var maxMinutes: Int {
         max(60, insights.days.map { $0.meetingMinutes + $0.focusMinutes }.max() ?? 60)
     }
@@ -167,6 +171,27 @@ struct InsightsView: View {
                 .background(Color.indigo.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
             }
 
+            if let mw = markWriteSnapshot {
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.text.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.teal)
+                    Text("\(mw.workspaceName) · \(mw.activeDocumentName)")
+                        .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
+                    Spacer()
+                    Text("+\(mw.todayWordsDelta) 字")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.teal)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.teal.opacity(0.12), in: Capsule())
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 8)
+                .background(Color.teal.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+            }
+
             if !exportError.isEmpty {
                 Text(exportError).font(.system(size: 10)).foregroundColor(.red)
             }
@@ -229,7 +254,12 @@ struct InsightsView: View {
     }
 
     private func copyWeeklyMarkdown() {
-        let md = ReportExporter.weeklyMarkdown(insights: insights, language: lang)
+        let md = ReportExporter.weeklyMarkdown(
+            insights: insights,
+            activitySnapshot: activitySnapshot,
+            markWriteSnapshot: markWriteSnapshot,
+            language: lang
+        )
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(md, forType: .string)
         withAnimation { copiedWeekly = true }
@@ -240,12 +270,18 @@ struct InsightsView: View {
 
     private func exportToMarkWrite() {
         exportError = ""
-        let md = ReportExporter.weeklyMarkdown(insights: insights, language: lang)
+        let md = ReportExporter.weeklyMarkdown(
+            insights: insights,
+            activitySnapshot: activitySnapshot,
+            markWriteSnapshot: markWriteSnapshot,
+            language: lang
+        )
         let df = DateFormatter()
         df.dateFormat = "yyyy-MM-dd"
         let name = "CalendarTodo-周报-\(df.string(from: Date())).md"
         do {
-            _ = try SuiteBridge.exportMarkdown(content: md, fileName: name, toFolder: settings.markWriteExportFolder)
+            let savedURL = try SuiteBridge.exportMarkdown(content: md, fileName: name, toFolder: settings.markWriteExportFolder)
+            SuiteBridge.openInMarkWrite(savedURL)
             withAnimation { exportedMarkWrite = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
                 withAnimation { exportedMarkWrite = false }

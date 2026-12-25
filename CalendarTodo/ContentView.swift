@@ -308,10 +308,17 @@ struct ContentView: View {
             }
         case "export_markwrite":
             let insights = TimeInsightsAnalyzer.weeklySummary(events: vm.visibleCalendarEvents, todos: vm.todos, focusDailyStats: focusTimer.dailyStats, language: settings.language)
-            let md = ReportExporter.weeklyMarkdown(insights: insights, language: settings.language)
+            let md = ReportExporter.weeklyMarkdown(
+                insights: insights,
+                activitySnapshot: SuiteBridge.loadActivityLoggerSnapshot(),
+                markWriteSnapshot: SuiteBridge.loadMarkWriteSnapshot(),
+                language: settings.language
+            )
             let df = DateFormatter()
             df.dateFormat = "yyyy-MM-dd"
-            _ = try? SuiteBridge.exportMarkdown(content: md, fileName: "CalendarTodo-周报-\(df.string(from: Date())).md", toFolder: settings.markWriteExportFolder)
+            if let savedURL = try? SuiteBridge.exportMarkdown(content: md, fileName: "CalendarTodo-周报-\(df.string(from: Date())).md", toFolder: settings.markWriteExportFolder) {
+                SuiteBridge.openInMarkWrite(savedURL)
+            }
         case "new_event":
             showQuickNewEvent = true
         case "focus_next":

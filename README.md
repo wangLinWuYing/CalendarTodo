@@ -68,6 +68,17 @@ xcodebuild test -project CalendarTodo.xcodeproj -scheme CalendarTodo -configurat
 xcodebuild build -project CalendarTodo.xcodeproj -scheme CalendarTodo -configuration Release -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO
 ```
 
+## LocalSuite 原生效率生态
+
+CalendarTodo 是零依赖、纯本地 macOS 效率四件套的规划与专注中枢，四款单品均可独立使用，组合安装可自动激活双向联动：
+
+| 应用 | 定位 | 与 CalendarTodo 的联动 |
+| --- | --- | --- |
+| [ClipStack](https://github.com/wangLinWuYing/ClipStack) | 剪贴板历史 · OCR · 粘贴栈 | `⌘K` 任意历史一键转待办；会前提醒自动触发 ClipStack 隐身防共享屏幕暴露 |
+| **CalendarTodo**（当前） | 屏幕边缘日程 · 待办 · 番茄钟 | 广播专注与会前事件，聚合三方数据一键导出周报并拉起墨写 |
+| [墨写 MarkWrite](https://github.com/wangLinWuYing/MarkWrite) | 中文长篇 Markdown 写作 · EPUB | 番茄钟自动联动专注模式；洞察页叠加今日写作字数，周报直出即开 |
+| [ActivityLogger](https://github.com/wangLinWuYing/ActivityLogger) | 加密操作节奏 · 专注块 · 复盘 | 洞察页叠加 7 天实际活跃与专注块；番茄钟结束自动记入加密项目工时 |
+
 ## License
 
 [MIT](LICENSE)

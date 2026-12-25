@@ -114,6 +114,10 @@ final class MeetingAlertController {
 
         NSSound(named: NSSound.Name("Submarine"))?.play()
 
+        let minsUntil = max(0, Int(ceil(event.startDate.timeIntervalSinceNow / 60)))
+        let durationMins = max(15, Int(round(event.endDate.timeIntervalSince(event.startDate) / 60)))
+        SuiteBridge.postMeetingStarting(title: event.title, minutesUntilStart: minsUntil, durationMinutes: durationMins)
+
         let dismissWork = DispatchWorkItem { [weak self] in self?.dismiss() }
         autoDismissWorkItem = dismissWork
         DispatchQueue.main.asyncAfter(deadline: .now() + 45, execute: dismissWork)

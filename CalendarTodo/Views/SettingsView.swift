@@ -210,9 +210,10 @@ struct SettingsView: View {
                                 .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
                             }
 
-                            HStack(spacing: 8) {
-                                suiteStatusPill("ActivityLogger", connected: SuiteBridge.loadActivityLoggerSnapshot() != nil)
-                                suiteStatusPill("ClipStack", connected: FileManager.default.fileExists(atPath: SuiteBridge.defaultClipStackURL.path))
+                            HStack(spacing: 6) {
+                                suiteStatusPill("ActivityLogger", connected: SuiteBridge.loadActivityLoggerSnapshot() != nil || SuiteBridge.isSchemeInstalled("activitylogger"))
+                                suiteStatusPill("ClipStack", connected: FileManager.default.fileExists(atPath: SuiteBridge.defaultClipStackURL.path) || SuiteBridge.isSchemeInstalled("clipstack"))
+                                suiteStatusPill("墨写", connected: SuiteBridge.loadMarkWriteSnapshot() != nil || SuiteBridge.isSchemeInstalled("markwrite"))
                             }
                         }
                     }

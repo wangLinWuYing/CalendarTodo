@@ -89,6 +89,7 @@ final class FocusTimerManager: ObservableObject {
         didCompleteSession = false
         isRunning = true
         startTicking()
+        SuiteBridge.postFocusStarted(project: todo.title, minutes: durationMinutes)
     }
 
     func startShortBreak(minutes: Int = 5) {
@@ -122,6 +123,8 @@ final class FocusTimerManager: ObservableObject {
     }
 
     func stop() {
+        let endedProject = (phase == .focus && !didCompleteSession) ? activeTodo?.title : nil
+        let elapsedSeconds = max(0, totalSeconds - remainingSeconds)
         timer?.invalidate()
         timer = nil
         ambientNoise.stop()
@@ -131,6 +134,9 @@ final class FocusTimerManager: ObservableObject {
         phase = .focus
         activeTodo = nil
         remainingSeconds = totalSeconds
+        if let endedProject {
+            SuiteBridge.postFocusEnded(project: endedProject, elapsedSeconds: elapsedSeconds, completed: false)
+        }
     }
 
     func tick() {
@@ -169,6 +175,11 @@ final class FocusTimerManager: ObservableObject {
             current.totalMinutes += max(1, totalSeconds / 60)
             dailyStats[key] = current
             saveStats()
+            SuiteBridge.postFocusEnded(
+                project: activeTodo?.title ?? "专注",
+                elapsedSeconds: totalSeconds,
+                completed: true
+            )
         }
 
         guard enableSystemAlerts,

@@ -75,7 +75,12 @@ enum ReportExporter {
         return lines.joined(separator: "\n")
     }
 
-    static func weeklyMarkdown(insights: WeeklyInsights, language: AppLanguage = .zh) -> String {
+    static func weeklyMarkdown(
+        insights: WeeklyInsights,
+        activitySnapshot: ActivityLoggerBridgeSnapshot? = nil,
+        markWriteSnapshot: MarkWriteBridgeSnapshot? = nil,
+        language: AppLanguage = .zh
+    ) -> String {
         var lines: [String] = []
         let rate = Int(insights.completionRate * 100)
         if language.isEnglish {
@@ -90,6 +95,22 @@ enum ReportExporter {
             for day in insights.days {
                 lines.append("| \(day.id) (\(day.weekdayLabel)) | \(day.meetingMinutes)m | \(day.focusMinutes)m | \(day.completedTodos)/\(day.totalTodos) |")
             }
+            if let activity = activitySnapshot {
+                lines.append("")
+                lines.append("## ActivityLogger Rhythm")
+                lines.append("- 7-Day Active: \(TimeInsightsAnalyzer.formatDuration(activity.total7DayActiveMinutes, language: .en))")
+                lines.append("- Focus Blocks: \(activity.focusBlockCount) (\(TimeInsightsAnalyzer.formatDuration(activity.focusMinutes, language: .en)))")
+                if !activity.topCategories.isEmpty {
+                    let cats = activity.topCategories.prefix(3).map(\.name).joined(separator: ", ")
+                    lines.append("- Top Categories: \(cats)")
+                }
+            }
+            if let mw = markWriteSnapshot {
+                lines.append("")
+                lines.append("## MarkWrite Output")
+                lines.append("- Workspace: \(mw.workspaceName) (\(mw.activeDocumentName))")
+                lines.append("- Words Delta (\(mw.today)): +\(mw.todayWordsDelta) (Current Doc: \(mw.activeDocumentWords))")
+            }
         } else {
             lines.append("# 近 7 天时间与待办周报")
             lines.append("")
@@ -101,6 +122,22 @@ enum ReportExporter {
             lines.append("| --- | --- | --- | --- |")
             for day in insights.days {
                 lines.append("| \(day.id) (\(day.weekdayLabel)) | \(day.meetingMinutes) 分钟 | \(day.focusMinutes) 分钟 | \(day.completedTodos)/\(day.totalTodos) |")
+            }
+            if let activity = activitySnapshot {
+                lines.append("")
+                lines.append("## ActivityLogger 实际节奏")
+                lines.append("- 7 天活跃总时长：\(TimeInsightsAnalyzer.formatDuration(activity.total7DayActiveMinutes, language: .zh))")
+                lines.append("- 深度专注块：\(activity.focusBlockCount) 段（共 \(TimeInsightsAnalyzer.formatDuration(activity.focusMinutes, language: .zh))）")
+                if !activity.topCategories.isEmpty {
+                    let cats = activity.topCategories.prefix(3).map(\.name).joined(separator: "、")
+                    lines.append("- 高频应用分类：\(cats)")
+                }
+            }
+            if let mw = markWriteSnapshot {
+                lines.append("")
+                lines.append("## 墨写 MarkWrite 创作产出")
+                lines.append("- 当前工作区：\(mw.workspaceName) · \(mw.activeDocumentName)")
+                lines.append("- 今日净增字数（\(mw.today)）：+\(mw.todayWordsDelta) 字（当前文稿共 \(mw.activeDocumentWords) 字）")
             }
         }
         return lines.joined(separator: "\n")

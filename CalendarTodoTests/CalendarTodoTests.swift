@@ -742,4 +742,33 @@ final class CalendarTodoTests: XCTestCase {
         }
         try data.write(to: url)
     }
+
+    func testThreeInOneWeeklyReportAndMarkWriteBridge() throws {
+        let insights = TimeInsightsAnalyzer.weeklySummary(events: [], todos: [], focusDailyStats: [:], language: .zh)
+        let activity = ActivityLoggerBridgeSnapshot(
+            version: 1, updatedAt: "2026-12-25T20:00:00Z", today: "2026-12-25",
+            operations: 600, activeSeconds: 7200, focusBlockCount: 4, focusSeconds: 7200,
+            topCategories: [.init(name: "文档", operations: 300, activeSeconds: 4200)],
+            last7Days: [.init(day: "2026-12-25", operations: 600, activeSeconds: 7200)]
+        )
+        let markWrite = MarkWriteBridgeSnapshot(
+            version: 1, updatedAt: "2026-12-25T20:00:00Z", today: "2026-12-25",
+            workspaceName: "潮汐邮局", activeDocumentName: "01.md",
+            todayWordsDelta: 1280, activeDocumentWords: 4500, writingMinutes: 45
+        )
+        let md = ReportExporter.weeklyMarkdown(
+            insights: insights,
+            activitySnapshot: activity,
+            markWriteSnapshot: markWrite,
+            language: .zh
+        )
+        XCTAssertTrue(md.contains("ActivityLogger 实际节奏"))
+        XCTAssertTrue(md.contains("墨写 MarkWrite 创作产出"))
+        XCTAssertTrue(md.contains("潮汐邮局"))
+        XCTAssertTrue(md.contains("+1280 字"))
+
+        let openURL = SuiteBridge.markWriteOpenURL(for: URL(fileURLWithPath: "/tmp/周报.md"))
+        XCTAssertEqual(openURL?.scheme, "markwrite")
+        XCTAssertEqual(openURL?.host, "open")
+    }
 }
