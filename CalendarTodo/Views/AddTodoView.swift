@@ -7,6 +7,7 @@ struct AddTodoView: View {
     @State private var notes = ""
     @State private var date = Date()
     @State private var priority: Priority = .none
+    @State private var recurrence: RecurrenceRuleOption = .none
     @State private var selectedListID: String?
     @FocusState private var focused: Bool
     private let editingItem: TodoItem?
@@ -18,6 +19,7 @@ struct AddTodoView: View {
         _notes = State(initialValue: item?.notes ?? "")
         _date = State(initialValue: item?.date ?? initialDate)
         _priority = State(initialValue: item?.priority ?? .none)
+        _recurrence = State(initialValue: item?.recurrence ?? .none)
         _selectedListID = State(initialValue: item?.listIdentifier ?? initialListID)
     }
 
@@ -111,6 +113,18 @@ struct AddTodoView: View {
                 }
             }
 
+            HStack {
+                Text("重复").font(.system(size: 12)).foregroundColor(.secondary)
+                Spacer()
+                Picker("", selection: $recurrence) {
+                    ForEach(RecurrenceRuleOption.allCases) { opt in
+                        Text(opt.label()).tag(opt)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 150)
+            }
+
             VStack(alignment: .leading, spacing: 6) {
                 Text("优先级").font(.system(size: 12)).foregroundColor(.secondary)
                 HStack(spacing: 6) {
@@ -173,9 +187,9 @@ struct AddTodoView: View {
     private func submit() {
         let cleanNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if let editingItem {
-            vm.updateTodo(editingItem, title: trimmedTitle, notes: cleanNotes, date: date, priority: priority, listIdentifier: selectedListID)
+            vm.updateTodo(editingItem, title: trimmedTitle, notes: cleanNotes, date: date, priority: priority, listIdentifier: selectedListID, recurrence: recurrence)
         } else {
-            vm.addTodo(title: trimmedTitle, notes: cleanNotes, date: date, priority: priority, listIdentifier: selectedListID)
+            vm.addTodo(title: trimmedTitle, notes: cleanNotes, date: date, priority: priority, listIdentifier: selectedListID, recurrence: recurrence)
         }
         isPresented = false
     }

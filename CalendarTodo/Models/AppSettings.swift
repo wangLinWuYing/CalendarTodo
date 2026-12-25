@@ -117,6 +117,7 @@ final class AppSettings: ObservableObject {
         static let meetingAlertEnabled = "settings.meetingAlertEnabled"
         static let meetingAlertLeadMinutes = "settings.meetingAlertLeadMinutes"
         static let defaultFocusMinutes = "settings.defaultFocusMinutes"
+        static let language = "settings.language"
     }
 
     private let defaults: UserDefaults
@@ -154,6 +155,9 @@ final class AppSettings: ObservableObject {
     @Published var defaultFocusMinutes: Int {
         didSet { defaults.set(defaultFocusMinutes, forKey: Keys.defaultFocusMinutes) }
     }
+    @Published var language: AppLanguage {
+        didSet { defaults.set(language.rawValue, forKey: Keys.language) }
+    }
     @Published var isPinned: Bool = false
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String = ""
@@ -172,6 +176,7 @@ final class AppSettings: ObservableObject {
         self.meetingAlertEnabled = userDefaults.object(forKey: Keys.meetingAlertEnabled) as? Bool ?? true
         self.meetingAlertLeadMinutes = userDefaults.object(forKey: Keys.meetingAlertLeadMinutes) as? Int ?? 2
         self.defaultFocusMinutes = userDefaults.object(forKey: Keys.defaultFocusMinutes) as? Int ?? 25
+        self.language = AppLanguage(rawValue: userDefaults.string(forKey: Keys.language) ?? "") ?? .system
 
         if syncLoginItem {
             refreshLaunchAtLoginStatus()

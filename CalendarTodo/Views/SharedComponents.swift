@@ -223,6 +223,16 @@ struct TodoDetailRow: View {
                         .background(item.priority.color.opacity(0.1), in: Capsule())
                     }
 
+                    if item.recurrence != .none {
+                        HStack(spacing: 2) {
+                            Image(systemName: "arrow.2.squarepath").font(.system(size: 9))
+                            Text(item.recurrence.label(language: settings.language)).font(.system(size: 10, weight: .medium))
+                        }
+                        .foregroundColor(.teal)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Color.teal.opacity(0.1), in: Capsule())
+                    }
+
                     if let listTitle = item.listTitle, !listTitle.isEmpty {
                         Text(listTitle)
                             .font(.system(size: 10, weight: .medium))

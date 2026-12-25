@@ -24,7 +24,7 @@ struct SettingsView: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    settingsGroup("外观") {
+                    settingsGroup(L10n.t("外观与语言", "Appearance & Language", language: settings.language)) {
                         Picker("外观", selection: $settings.appearanceMode) {
                             ForEach(AppearanceMode.allCases) { mode in
                                 Text(mode.label).tag(mode)
@@ -32,6 +32,19 @@ struct SettingsView: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
+
+                        HStack {
+                            Text(L10n.t("界面语言", "Language", language: settings.language))
+                                .font(.system(size: 12)).foregroundColor(.secondary)
+                            Spacer()
+                            Picker("", selection: $settings.language) {
+                                ForEach(AppLanguage.allCases) { lang in
+                                    Text(lang.displayLabel).tag(lang)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 140)
+                        }
                     }
 
                     settingsGroup("屏幕边缘侧边栏") {

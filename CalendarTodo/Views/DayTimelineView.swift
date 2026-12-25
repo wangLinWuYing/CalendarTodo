@@ -1,0 +1,163 @@
+import SwiftUI
+
+struct DayTimelineView: View {
+    let events: [CalendarEvent]
+    let todos: [TodoItem]
+    let language: AppLanguage
+    let onSelectHour: (Date) -> Void
+
+    private let calendar = Calendar.current
+    private let hourHeight: CGFloat = 46
+
+    private var timedEvents: [CalendarEvent] {
+        events.filter { !$0.isAllDay }
+    }
+
+    private var allDayEvents: [CalendarEvent] {
+        events.filter(\.isAllDay)
+    }
+
+    private var hourRange: ClosedRange<Int> {
+        var minHour = 8
+        var maxHour = 21
+        for event in timedEvents {
+            let sh = calendar.component(.hour, from: event.startDate)
+            let eh = calendar.component(.hour, from: event.endDate)
+            minHour = min(minHour, sh)
+            maxHour = max(maxHour, min(23, eh + 1))
+        }
+        return minHour...maxHour
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !allDayEvents.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.t("全天", "All-Day", language: language))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.secondary)
+                    ForEach(allDayEvents) { event in
+                        Text(event.title)
+                            .font(.system(size: 12, weight: .medium))
+                            .lineLimit(1)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background((event.color.map { Color($0) } ?? Color.blue).opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
+            }
+
+            let range = hourRange
+            let hours = Array(range)
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    ForEach(hours, id: \.self) { hour in
+                        HStack(alignment: .top, spacing: 8) {
+                            Text(String(format: "%02d:00", hour))
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundColor(.secondary.opacity(0.75))
+                                .frame(width: 36, alignment: .trailing)
+                                .offset(y: -5)
+
+                            VStack(spacing: 0) {
+                                Divider().opacity(0.22)
+                                Spacer()
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                onSelectHour(dateForHour(hour))
+                            }
+                        }
+                        .frame(height: hourHeight)
+                    }
+                }
+
+                // Current time line
+                if let nowY = yOffset(for: Date(), startHour: range.lowerBound, endHour: range.upperBound) {
+                    HStack(spacing: 4) {
+                        Circle().fill(Color.red).frame(width: 6, height: 6)
+                        Rectangle().fill(Color.red.opacity(0.8)).frame(height: 1.5)
+                    }
+                    .padding(.leading, 40)
+                    .offset(y: nowY - 3)
+                }
+
+                // Timed calendar events
+                ForEach(timedEvents) { event in
+                    if let rect = blockGeometry(start: event.startDate, end: event.endDate, startHour: range.lowerBound) {
+                        let baseColor = event.color.map { Color($0) } ?? Color.blue
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(event.title)
+                                .font(.system(size: 11, weight: .semibold))
+                                .lineLimit(1)
+                            Text(timeRange(event))
+                                .font(.system(size: 9))
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, minHeight: rect.height, maxHeight: rect.height, alignment: .topLeading)
+                        .background(baseColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 2).fill(baseColor).frame(width: 3)
+                        }
+                        .padding(.leading, 46)
+                        .padding(.trailing, 4)
+                        .offset(y: rect.top)
+                    }
+                }
+
+                // Timed todos as compact markers
+                ForEach(todos.filter { !$0.isCompleted }) { todo in
+                    if let y = yOffset(for: todo.date, startHour: range.lowerBound, endHour: range.upperBound) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "checkmark.circle")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundColor(.green)
+                            Text(todo.title)
+                                .font(.system(size: 10, weight: .medium))
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Color.green.opacity(0.14), in: Capsule())
+                        .padding(.leading, 52)
+                        .offset(y: max(0, y - 10))
+                    }
+                }
+            }
+            .padding(.top, 6)
+        }
+    }
+
+    private func dateForHour(_ hour: Int) -> Date {
+        var comps = calendar.dateComponents([.year, .month, .day], from: Date())
+        comps.hour = hour
+        comps.minute = 0
+        return calendar.date(from: comps) ?? Date()
+    }
+
+    private func yOffset(for date: Date, startHour: Int, endHour: Int) -> CGFloat? {
+        let h = calendar.component(.hour, from: date)
+        let m = calendar.component(.minute, from: date)
+        guard h >= startHour && h <= endHour else { return nil }
+        return (CGFloat(h - startHour) + CGFloat(m) / 60.0) * hourHeight
+    }
+
+    private func blockGeometry(start: Date, end: Date, startHour: Int) -> (top: CGFloat, height: CGFloat)? {
+        let sh = calendar.component(.hour, from: start)
+        let sm = calendar.component(.minute, from: start)
+        let top = max(0, (CGFloat(sh - startHour) + CGFloat(sm) / 60.0) * hourHeight)
+        let mins = max(25, end.timeIntervalSince(start) / 60.0)
+        let height = max(26, CGFloat(mins) / 60.0 * hourHeight)
+        return (top, height)
+    }
+
+    private func timeRange(_ event: CalendarEvent) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return "\(f.string(from: event.startDate)) - \(f.string(from: event.endDate))"
+    }
+}

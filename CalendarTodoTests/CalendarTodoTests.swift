@@ -326,4 +326,36 @@ final class CalendarTodoTests: XCTestCase {
         XCTAssertEqual(e.hour, 15)
         XCTAssertEqual(e.minute, 30)
     }
+
+    func testPostponeOverdueTodosAndReportExporter() {
+        let cal = Calendar.current
+        let yesterday = cal.date(byAdding: .day, value: -1, to: cal.startOfDay(for: Date()))!
+        vm.addTodo(title: "昨日未完成", date: yesterday, priority: .high, recurrence: .weekly)
+        XCTAssertEqual(vm.todosOverdue().count, 1)
+
+        let moved = vm.postponeOverdueTodos(dayOffset: 0, hour: 18)
+        XCTAssertEqual(moved, 1)
+        XCTAssertTrue(vm.todosOverdue().isEmpty)
+        XCTAssertEqual(vm.todosToday().first?.recurrence, .weekly)
+
+        let zhReport = ReportExporter.dailyMarkdown(
+            events: [],
+            todos: vm.todosToday(),
+            focusStats: FocusDayStats(sessions: 2, totalMinutes: 50),
+            language: .zh
+        )
+        XCTAssertTrue(zhReport.contains("# 日报总结"))
+        XCTAssertTrue(zhReport.contains("昨日未完成"))
+        XCTAssertTrue(zhReport.contains("共 50 分钟"))
+
+        let enReport = ReportExporter.dailyMarkdown(
+            events: [],
+            todos: vm.todosToday(),
+            focusStats: FocusDayStats(sessions: 1, totalMinutes: 25),
+            language: .en
+        )
+        XCTAssertTrue(enReport.contains("# Daily Summary"))
+        XCTAssertEqual(L10n.tabTitle(.today, language: .en), "Today")
+        XCTAssertEqual(L10n.tabTitle(.today, language: .zh), "今天")
+    }
 }

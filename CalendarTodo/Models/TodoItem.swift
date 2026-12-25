@@ -9,6 +9,26 @@ enum Priority: Int, Codable, CaseIterable {
     var icon: String { ["", "arrow.down", "minus", "arrow.up"][rawValue] }
 }
 
+enum RecurrenceRuleOption: String, Codable, CaseIterable, Identifiable {
+    case none
+    case daily
+    case weekdays
+    case weekly
+    case monthly
+
+    var id: String { rawValue }
+
+    func label(language: AppLanguage = .zh) -> String {
+        switch self {
+        case .none: return L10n.t("不重复", "None", language: language)
+        case .daily: return L10n.t("每天", "Daily", language: language)
+        case .weekdays: return L10n.t("工作日", "Weekdays", language: language)
+        case .weekly: return L10n.t("每周", "Weekly", language: language)
+        case .monthly: return L10n.t("每月", "Monthly", language: language)
+        }
+    }
+}
+
 struct TodoItem: Identifiable, Codable {
     var id: UUID = UUID()
     var title: String
@@ -20,6 +40,48 @@ struct TodoItem: Identifiable, Codable {
     var reminderIdentifier: String?
     var listIdentifier: String?
     var listTitle: String?
+    var recurrence: RecurrenceRuleOption = .none
+
+    init(
+        id: UUID = UUID(),
+        title: String,
+        notes: String = "",
+        date: Date,
+        priority: Priority = .none,
+        isCompleted: Bool = false,
+        createdAt: Date = Date(),
+        reminderIdentifier: String? = nil,
+        listIdentifier: String? = nil,
+        listTitle: String? = nil,
+        recurrence: RecurrenceRuleOption = .none
+    ) {
+        self.id = id
+        self.title = title
+        self.notes = notes
+        self.date = date
+        self.priority = priority
+        self.isCompleted = isCompleted
+        self.createdAt = createdAt
+        self.reminderIdentifier = reminderIdentifier
+        self.listIdentifier = listIdentifier
+        self.listTitle = listTitle
+        self.recurrence = recurrence
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        title = try c.decode(String.self, forKey: .title)
+        notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        date = try c.decode(Date.self, forKey: .date)
+        priority = try c.decodeIfPresent(Priority.self, forKey: .priority) ?? .none
+        isCompleted = try c.decodeIfPresent(Bool.self, forKey: .isCompleted) ?? false
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        reminderIdentifier = try c.decodeIfPresent(String.self, forKey: .reminderIdentifier)
+        listIdentifier = try c.decodeIfPresent(String.self, forKey: .listIdentifier)
+        listTitle = try c.decodeIfPresent(String.self, forKey: .listTitle)
+        recurrence = try c.decodeIfPresent(RecurrenceRuleOption.self, forKey: .recurrence) ?? .none
+    }
 }
 
 struct CalendarEvent: Identifiable {

@@ -247,18 +247,14 @@ struct HeaderBar: View {
 
     private var greeting: String {
         let h = Calendar.current.component(.hour, from: Date())
-        if h < 6 { return "夜深了" }
-        if h < 12 { return "早上好" }
-        if h < 14 { return "中午好" }
-        if h < 18 { return "下午好" }
-        return "晚上好"
+        return L10n.greeting(hour: h, language: settings.language)
     }
 
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
                 Text(greeting).font(.system(size: 22, weight: .bold))
-                Text(vm.dayTick, format: .dateTime.locale(Locale(identifier: "zh_CN")).month().day().weekday())
+                Text(vm.dayTick, format: .dateTime.locale(settings.language.locale).month().day().weekday())
                     .font(.system(size: 13, weight: .medium)).foregroundColor(.secondary)
                 CalendarStatusLine()
             }
@@ -344,6 +340,7 @@ struct CalendarStatusLine: View {
 }
 
 struct TabBar: View {
+    @EnvironmentObject var settings: AppSettings
     @Binding var selected: AppTab
     let ns: Namespace.ID
 
@@ -353,7 +350,7 @@ struct TabBar: View {
                 Button(action: { withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { selected = tab } }) {
                     HStack(spacing: 6) {
                         Image(systemName: tab.icon).font(.system(size: 12, weight: .medium))
-                        Text(tab.rawValue)
+                        Text(L10n.tabTitle(tab, language: settings.language))
                             .font(.system(size: 13, weight: selected == tab ? .semibold : .regular))
                             .lineLimit(1)
                             .minimumScaleFactor(0.9)

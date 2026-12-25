@@ -1,9 +1,14 @@
+import AppKit
 import SwiftUI
 
 struct TodayTab: View {
     @EnvironmentObject var vm: AppViewModel
+    @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var focusTimer: FocusTimerManager
+    @State private var viewMode = 0 // 0: list, 1: timeline
     @State private var showAddEvent = false
+    @State private var eventInitialDate = Date()
+    @State private var copiedReport = false
 
     private var events: [CalendarEvent] { vm.eventsToday() }
     private var todos: [TodoItem] { vm.todosToday() }
@@ -12,6 +17,7 @@ struct TodayTab: View {
     private var nextTodo: TodoItem? { todos.filter { !$0.isCompleted && $0.date >= Date() }.sorted { $0.date < $1.date }.first }
     private var done: Int { todos.filter { $0.isCompleted }.count }
     private var progress: Double { todos.isEmpty ? 0 : Double(done) / Double(todos.count) }
+    private var lang: AppLanguage { settings.language }
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
@@ -19,53 +25,115 @@ struct TodayTab: View {
                 if vm.calendarAccess.needsAttention || vm.remindersAccess.needsAttention {
                     CalendarPermissionCard()
                 }
+
                 TodaySummaryCard(
                     events: events.count,
                     done: done,
                     total: todos.count,
                     overdue: overdue.count,
                     progress: progress,
-                    focusStats: focusTimer.todayStats
+                    focusStats: focusTimer.todayStats,
+                    language: lang,
+                    copiedReport: copiedReport,
+                    onCopyReport: copyDailyReport
                 )
-                if nextEvent != nil || nextTodo != nil {
-                    NextFocusCard(event: nextEvent, todo: nextTodo)
-                }
-                if !overdue.isEmpty {
-                    SectionLabel(text: "已逾期", icon: "exclamationmark.circle", color: .red)
-                    ForEach(overdue.prefix(3)) { TodoDetailRow(item: $0) }
-                }
+
                 HStack {
-                    SectionLabel(text: "日程", icon: "calendar", color: .blue)
+                    Picker("", selection: $viewMode) {
+                        Text(L10n.t("列表", "List", language: lang)).tag(0)
+                        Text(L10n.t("时间轴", "Timeline", language: lang)).tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 140)
+
                     Spacer()
-                    Button(action: { showAddEvent = true }) {
-                        Label("新建日程", systemImage: "plus")
+
+                    Button(action: {
+                        eventInitialDate = Date()
+                        showAddEvent = true
+                    }) {
+                        Label(L10n.t("新建日程", "New Event", language: lang), systemImage: "plus")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(.blue)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
                             .background(Color.blue.opacity(0.09), in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
-                if !events.isEmpty {
-                    ForEach(events) { EventRow(event: $0) }
+
+                if viewMode == 1 {
+                    DayTimelineView(events: events, todos: todos, language: lang) { hourDate in
+                        eventInitialDate = hourDate
+                        showAddEvent = true
+                    }
+                } else {
+                    if nextEvent != nil || nextTodo != nil {
+                        NextFocusCard(event: nextEvent, todo: nextTodo)
+                    }
+                    if !overdue.isEmpty {
+                        HStack(spacing: 6) {
+                            SectionLabel(text: L10n.t("已逾期", "Overdue", language: lang), icon: "exclamationmark.circle", color: .red)
+                            Spacer()
+                            Button(L10n.t("顺延今天", "Move Today", language: lang)) {
+                                withAnimation { _ = vm.postponeOverdueTodos(dayOffset: 0, hour: 18) }
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(.orange)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(Color.orange.opacity(0.12), in: Capsule())
+
+                            Button(L10n.t("推迟明天", "Tomorrow", language: lang)) {
+                                withAnimation { _ = vm.postponeOverdueTodos(dayOffset: 1, hour: 9) }
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(Color.primary.opacity(0.06), in: Capsule())
+                        }
+                        ForEach(overdue.prefix(3)) { TodoDetailRow(item: $0) }
+                    }
+                    if !events.isEmpty {
+                        SectionLabel(text: L10n.t("日程", "Events", language: lang), icon: "calendar", color: .blue)
+                        ForEach(events) { EventRow(event: $0) }
+                    }
+                    if !todos.isEmpty {
+                        SectionLabel(text: L10n.t("待办", "Todos", language: lang), icon: "checkmark.circle", color: .green)
+                        ForEach(todos) { TodoDetailRow(item: $0) }
+                    }
+                    if events.isEmpty && todos.isEmpty && overdue.isEmpty {
+                        EmptyState(icon: "sparkles", text: L10n.t("今天没有安排", "All clear for today", language: lang))
+                    }
                 }
-                if !todos.isEmpty {
-                    SectionLabel(text: "待办", icon: "checkmark.circle", color: .green)
-                    ForEach(todos) { TodoDetailRow(item: $0) }
-                }
-                if events.isEmpty && todos.isEmpty && overdue.isEmpty {
-                    EmptyState(icon: "sparkles", text: "今天没有安排")
-                }
+
                 Spacer(minLength: 56)
             }
             .padding(.horizontal, 18).padding(.vertical, 16)
         }
         .sheet(isPresented: $showAddEvent) {
-            AddEventView(isPresented: $showAddEvent).environmentObject(vm)
+            AddEventView(isPresented: $showAddEvent, initialDate: eventInitialDate).environmentObject(vm)
         }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoPanelWillHide)) { _ in
             showAddEvent = false
+        }
+    }
+
+    private func copyDailyReport() {
+        let md = ReportExporter.dailyMarkdown(
+            events: events,
+            todos: todos,
+            focusStats: focusTimer.todayStats,
+            language: lang
+        )
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(md, forType: .string)
+        withAnimation { copiedReport = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+            withAnimation { copiedReport = false }
         }
     }
 }
@@ -77,6 +145,9 @@ struct TodaySummaryCard: View {
     let overdue: Int
     let progress: Double
     var focusStats: FocusDayStats = FocusDayStats()
+    var language: AppLanguage = .zh
+    var copiedReport: Bool = false
+    var onCopyReport: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 14) {
@@ -91,20 +162,34 @@ struct TodaySummaryCard: View {
                     .foregroundColor(.secondary)
             }.frame(width: 52, height: 52)
             VStack(alignment: .leading, spacing: 4) {
-                Text(total == 0 ? "今天清单为空" : "完成 \(done)/\(total)")
-                    .font(.system(size: 17, weight: .semibold))
-                Text("\(events) 个日程 · \(overdue) 个逾期")
-                    .font(.system(size: 14))
+                Text(total == 0
+                     ? L10n.t("今天清单为空", "No todos today", language: language)
+                     : L10n.t("完成 \(done)/\(total)", "Done \(done)/\(total)", language: language))
+                    .font(.system(size: 16, weight: .semibold))
+                Text(L10n.t("\(events) 个日程 · \(overdue) 个逾期", "\(events) events · \(overdue) overdue", language: language))
+                    .font(.system(size: 13))
                     .foregroundColor(overdue > 0 ? .red : .secondary)
                 if focusStats.sessions > 0 {
-                    Text("🍅 今日专注 \(focusStats.sessions) 次 · \(focusStats.totalMinutes) 分钟")
+                    Text(L10n.t("🍅 今日专注 \(focusStats.sessions) 次 · \(focusStats.totalMinutes) 分钟",
+                                "🍅 Focus \(focusStats.sessions)x · \(focusStats.totalMinutes)m", language: language))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.orange)
                 }
             }
             Spacer()
+            if let onCopyReport {
+                Button(action: onCopyReport) {
+                    Image(systemName: copiedReport ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(copiedReport ? .green : .secondary)
+                        .frame(width: 30, height: 30)
+                        .background(Color.primary.opacity(0.07), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help(L10n.t("复制 Markdown 日报", "Copy Markdown Daily Report", language: language))
+            }
         }
-        .padding(16)
+        .padding(14)
         .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
     }
 }

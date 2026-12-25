@@ -370,16 +370,64 @@ class AppViewModel: ObservableObject {
             .sorted { $0.date < $1.date }
     }
 
-    func addTodo(title: String, notes: String = "", date: Date = Date(), priority: Priority = .none, listIdentifier: String? = nil) {
+    func addTodo(
+        title: String,
+        notes: String = "",
+        date: Date = Date(),
+        priority: Priority = .none,
+        listIdentifier: String? = nil,
+        recurrence: RecurrenceRuleOption = .none
+    ) {
         let listTitle = listIdentifier.flatMap { id in availableReminderLists.first(where: { $0.id == id })?.title }
-        var item = TodoItem(title: title, notes: notes, date: date, priority: priority, listIdentifier: listIdentifier, listTitle: listTitle)
-        if remindersAccessIsGranted, let reminder = makeReminder(title: title, notes: notes, date: date, priority: priority, listIdentifier: listIdentifier) {
+        var item = TodoItem(
+            title: title,
+            notes: notes,
+            date: date,
+            priority: priority,
+            listIdentifier: listIdentifier,
+            listTitle: listTitle,
+            recurrence: recurrence
+        )
+        if remindersAccessIsGranted, let reminder = makeReminder(title: title, notes: notes, date: date, priority: priority, listIdentifier: listIdentifier, recurrence: recurrence) {
             item.reminderIdentifier = reminder.calendarItemIdentifier
             item.listIdentifier = reminder.calendar?.calendarIdentifier
             item.listTitle = reminder.calendar?.title
         }
         todos.append(item)
         save()
+    }
+
+    @discardableResult
+    func postponeOverdueTodos(dayOffset: Int, hour: Int = 18) -> Int {
+        let cal = Calendar.current
+        let baseDay = cal.date(byAdding: .day, value: dayOffset, to: cal.startOfDay(for: Date())) ?? Date()
+        var comps = cal.dateComponents([.year, .month, .day], from: baseDay)
+        comps.hour = hour
+        comps.minute = 0
+        let targetDate = cal.date(from: comps) ?? baseDay
+
+        let overdueIDs = Set(todosOverdue().map(\.id))
+        guard !overdueIDs.isEmpty else { return 0 }
+
+        var count = 0
+        for i in todos.indices where overdueIDs.contains(todos[i].id) {
+            todos[i].date = targetDate
+            if let reminder = reminder(for: todos[i]) {
+                apply(
+                    title: todos[i].title,
+                    notes: todos[i].notes,
+                    date: targetDate,
+                    priority: todos[i].priority,
+                    completed: todos[i].isCompleted,
+                    recurrence: todos[i].recurrence,
+                    to: reminder
+                )
+                save(reminder: reminder)
+            }
+            count += 1
+        }
+        save()
+        return count
     }
 
     @discardableResult
@@ -426,12 +474,21 @@ class AppViewModel: ObservableObject {
         }
     }
 
-    func updateTodo(_ item: TodoItem, title: String, notes: String, date: Date, priority: Priority, listIdentifier: String? = nil) {
+    func updateTodo(
+        _ item: TodoItem,
+        title: String,
+        notes: String,
+        date: Date,
+        priority: Priority,
+        listIdentifier: String? = nil,
+        recurrence: RecurrenceRuleOption = .none
+    ) {
         guard let i = todos.firstIndex(where: { $0.id == item.id }) else { return }
         todos[i].title = title
         todos[i].notes = notes
         todos[i].date = date
         todos[i].priority = priority
+        todos[i].recurrence = recurrence
         if let listIdentifier {
             todos[i].listIdentifier = listIdentifier
             todos[i].listTitle = availableReminderLists.first(where: { $0.id == listIdentifier })?.title ?? todos[i].listTitle
@@ -441,9 +498,9 @@ class AppViewModel: ObservableObject {
                 if let listIdentifier, let cal = eventStore.calendar(withIdentifier: listIdentifier) {
                     reminder.calendar = cal
                 }
-                apply(title: title, notes: notes, date: date, priority: priority, completed: todos[i].isCompleted, to: reminder)
+                apply(title: title, notes: notes, date: date, priority: priority, completed: todos[i].isCompleted, recurrence: recurrence, to: reminder)
                 save(reminder: reminder)
-            } else if let reminder = makeReminder(title: title, notes: notes, date: date, priority: priority, listIdentifier: todos[i].listIdentifier) {
+            } else if let reminder = makeReminder(title: title, notes: notes, date: date, priority: priority, listIdentifier: todos[i].listIdentifier, recurrence: recurrence) {
                 todos[i].reminderIdentifier = reminder.calendarItemIdentifier
                 todos[i].listIdentifier = reminder.calendar?.calendarIdentifier
                 todos[i].listTitle = reminder.calendar?.title
@@ -486,7 +543,8 @@ class AppViewModel: ObservableObject {
                         createdAt: reminder.creationDate ?? Date(),
                         reminderIdentifier: reminder.calendarItemIdentifier,
                         listIdentifier: reminder.calendar?.calendarIdentifier,
-                        listTitle: reminder.calendar?.title)
+                        listTitle: reminder.calendar?.title,
+                        recurrence: recurrenceOption(from: reminder.recurrenceRules?.first))
     }
 
     private func reminderDate(_ reminder: EKReminder) -> Date {
@@ -496,13 +554,13 @@ class AppViewModel: ObservableObject {
             ?? Date()
     }
 
-    private func makeReminder(title: String, notes: String, date: Date, priority: Priority, listIdentifier: String? = nil) -> EKReminder? {
+    private func makeReminder(title: String, notes: String, date: Date, priority: Priority, listIdentifier: String? = nil, recurrence: RecurrenceRuleOption = .none) -> EKReminder? {
         let targetCalendar = listIdentifier.flatMap { eventStore.calendar(withIdentifier: $0) }
             ?? eventStore.defaultCalendarForNewReminders()
         guard let calendar = targetCalendar else { return nil }
         let reminder = EKReminder(eventStore: eventStore)
         reminder.calendar = calendar
-        apply(title: title, notes: notes, date: date, priority: priority, completed: false, to: reminder)
+        apply(title: title, notes: notes, date: date, priority: priority, completed: false, recurrence: recurrence, to: reminder)
         return save(reminder: reminder) ? reminder : nil
     }
 
@@ -511,12 +569,40 @@ class AppViewModel: ObservableObject {
         return eventStore.calendarItem(withIdentifier: identifier) as? EKReminder
     }
 
-    private func apply(title: String, notes: String, date: Date, priority: Priority, completed: Bool, to reminder: EKReminder) {
+    private func apply(title: String, notes: String, date: Date, priority: Priority, completed: Bool, recurrence: RecurrenceRuleOption = .none, to reminder: EKReminder) {
         reminder.title = title
         reminder.notes = notes.isEmpty ? nil : notes
         reminder.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         reminder.priority = reminderPriority(from: priority)
         reminder.isCompleted = completed
+        reminder.recurrenceRules = ekRecurrenceRule(from: recurrence).map { [$0] }
+    }
+
+    private func ekRecurrenceRule(from option: RecurrenceRuleOption) -> EKRecurrenceRule? {
+        switch option {
+        case .none: return nil
+        case .daily:
+            return EKRecurrenceRule(recurrenceWith: .daily, interval: 1, end: nil)
+        case .weekdays:
+            let days = [EKRecurrenceDayOfWeek(.monday), EKRecurrenceDayOfWeek(.tuesday), EKRecurrenceDayOfWeek(.wednesday), EKRecurrenceDayOfWeek(.thursday), EKRecurrenceDayOfWeek(.friday)]
+            return EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, daysOfTheWeek: days, daysOfTheMonth: nil, monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: nil)
+        case .weekly:
+            return EKRecurrenceRule(recurrenceWith: .weekly, interval: 1, end: nil)
+        case .monthly:
+            return EKRecurrenceRule(recurrenceWith: .monthly, interval: 1, end: nil)
+        }
+    }
+
+    private func recurrenceOption(from rule: EKRecurrenceRule?) -> RecurrenceRuleOption {
+        guard let rule else { return .none }
+        switch rule.frequency {
+        case .daily: return .daily
+        case .weekly:
+            if let days = rule.daysOfTheWeek, days.count == 5 { return .weekdays }
+            return .weekly
+        case .monthly: return .monthly
+        default: return .none
+        }
     }
 
     @discardableResult
