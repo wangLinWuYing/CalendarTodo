@@ -6,40 +6,30 @@
   <a href="https://github.com/wangLinWuYing/CalendarTodo/releases">Releases</a>
 </p>
 
-CalendarTodo is a native macOS menu-bar app built with SwiftUI and AppKit — zero third-party dependencies, fully local. Hover near the right edge of your screen to slide out a translucent sidebar showing Apple Calendar events, two-way synced Apple Reminders, and quick voice-to-todo capture.
+CalendarTodo is a native macOS menu-bar app built with SwiftUI and AppKit — zero third-party dependencies, 100% local. Reveal the floating translucent sidebar from the screen edge or a global shortcut to check Apple Calendar, sync Apple Reminders, capture todos via natural language or voice, join meetings in one click, run Pomodoro focus sessions, and view desktop widgets.
 
 ## Features
 
-- **Screen-Edge Slide-Out & Multi-Monitor Support**: Move your cursor to the right 16pt edge of the active display to reveal the floating panel; move away to auto-hide, or toggle via the menu bar icon.
-- **EventKit Sync (Calendar & Reminders)**:
-  - Displays today's events (including earlier and multi-day events) and upcoming events for the next 30 days.
-  - Two-way sync with Apple Reminders for creating, editing, completing, and deleting todos, backed by local `UserDefaults` persistence.
-- **Three Focused Tabs**:
-  - **Today**: Completion progress ring, next focus item, overdue reminders, today's events, and todos.
-  - **Upcoming**: Next 7 days combining Calendar events and pending todos by day.
-  - **Todos**: Filters (`All`, `Pending`, `Completed`, `Overdue`), live search, summary counters, double-click editing, and hover actions.
-  - Switch tabs via click, drag gesture, or horizontal two-finger trackpad scroll.
-- **Quick Voice Todo Capture**: Built-in `SFSpeechRecognizer` + `AVAudioEngine` dictation alongside direct keyboard entry.
-- **Light & Dark Mode Toggle**: Instant theme switch from the header bar.
+- **Screen-Edge Sidebar & Multi-Monitor**: Left or right screen edge docking, configurable hover delay, automatic pause in fullscreen apps, and global hotkey (`⌥ Space` / `⌘⇧C` / `⌥C`).
+- **Live EventKit Sync**: Real-time `EKEventStoreChanged`, wake, and midnight refresh; per-calendar visibility toggles and multi-list Reminders filtering.
+- **Menu Bar Live Summary**: Show icon only, next event countdown, remaining today todos, or live focus timer countdown.
+- **Local Natural Language Parser**: Parse Chinese dates, times, and priorities directly in voice or quick-add input (e.g. `明天下午3点半 发周报 !高`).
+- **One-Click Meeting Join**: Detects Tencent Meeting, Feishu/Lark, Zoom, Google Meet, Microsoft Teams, DingTalk, and Webex links directly on event cards.
+- **Collapsible Mini-Calendar**: Browse any date in the Upcoming tab and create date-specific todos.
+- **Pomodoro Focus Timer & Time Blocking**: Launch 25-minute focus sessions from any todo or schedule it into the next conflict-free Apple Calendar slot (30 / 60 min).
+- **WidgetKit & AppIntents**: Native macOS desktop widgets (`systemSmall` / `systemMedium`) and Shortcuts / Spotlight intents.
 
-## Requirements
-
-- macOS 14.0 (Sonoma) or later
-- Permissions requested on demand:
-  - **Calendar**: Read system calendar events
-  - **Reminders**: Sync todos with Apple Reminders
-  - **Microphone & Speech Recognition**: Optional, for voice todo input
-
-## Build & Test
+## Install & Build
 
 ```bash
+# Homebrew Cask
+brew tap wangLinWuYing/tap
+brew install --cask calendartodo
+
+# Or build & test from source
 git clone https://github.com/wangLinWuYing/CalendarTodo.git
 cd CalendarTodo
-
-# Run unit tests
 xcodebuild test -project CalendarTodo.xcodeproj -scheme CalendarTodo -configuration Debug CODE_SIGNING_ALLOWED=NO
-
-# Build Release app
 xcodebuild build -project CalendarTodo.xcodeproj -scheme CalendarTodo -configuration Release -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO
 ```
 

@@ -150,8 +150,12 @@ struct EventRow: View {
 struct TodoDetailRow: View {
     let item: TodoItem
     @EnvironmentObject var vm: AppViewModel
+    @EnvironmentObject var focusTimer: FocusTimerManager
     @State private var isHovered = false
     @State private var showEdit = false
+    @State private var showTimeBlock = false
+    @State private var timeBlockDuration = 30
+    @State private var timeBlockScheduled = false
 
     private var isOverdue: Bool {
         !item.isCompleted && item.date < Date() && !Calendar.current.isDateInToday(item.date)
@@ -231,17 +235,49 @@ struct TodoDetailRow: View {
             Spacer()
             if isHovered {
                 HStack(spacing: 4) {
+                    if !item.isCompleted {
+                        Button(action: {
+                            withAnimation(.spring(response: 0.28)) {
+                                focusTimer.start(todo: item, durationMinutes: 25)
+                            }
+                        }) {
+                            Image(systemName: "timer").font(.system(size: 10))
+                                .foregroundColor(.orange)
+                                .frame(width: 28, height: 28)
+                                .background(Color.orange.opacity(0.12), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .contentShape(Circle())
+                        .help("开始 25 分钟专注")
+
+                        Button(action: {
+                            timeBlockScheduled = false
+                            showTimeBlock = true
+                        }) {
+                            Image(systemName: "calendar.badge.plus").font(.system(size: 10))
+                                .foregroundColor(.blue)
+                                .frame(width: 28, height: 28)
+                                .background(Color.blue.opacity(0.12), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .contentShape(Circle())
+                        .help("安排到系统日历时间块")
+                        .popover(isPresented: $showTimeBlock, arrowEdge: .trailing) {
+                            timeBlockPopover
+                        }
+                    }
+
                     Button(action: { showEdit = true }) {
                         Image(systemName: "pencil").font(.system(size: 10))
                             .foregroundColor(.secondary.opacity(0.75))
-                            .frame(width: 30, height: 30)
+                            .frame(width: 28, height: 28)
                             .background(Color.primary.opacity(0.07), in: Circle())
                     }.buttonStyle(.plain).contentShape(Circle())
 
                     Button(action: { withAnimation { vm.delete(item) } }) {
                         Image(systemName: "xmark").font(.system(size: 10))
                             .foregroundColor(.secondary.opacity(0.6))
-                            .frame(width: 30, height: 30)
+                            .frame(width: 28, height: 28)
                             .background(Color.primary.opacity(0.07), in: Circle())
                     }.buttonStyle(.plain).contentShape(Circle())
                 }
@@ -259,7 +295,54 @@ struct TodoDetailRow: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoPanelWillHide)) { _ in
             showEdit = false
+            showTimeBlock = false
         }
+    }
+
+    private var timeBlockPopover: some View {
+        let slot = TimeBlockPlanner.nextAvailableSlot(
+            durationMinutes: timeBlockDuration,
+            busyEvents: vm.visibleCalendarEvents
+        )
+        let f = DateFormatter()
+        f.dateFormat = "M/d HH:mm"
+        let endF = DateFormatter()
+        endF.dateFormat = "HH:mm"
+
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("安排到日历时间块")
+                .font(.system(size: 13, weight: .semibold))
+            Text("推荐空闲时段：\(f.string(from: slot.start)) - \(endF.string(from: slot.end))")
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+
+            Picker("时长", selection: $timeBlockDuration) {
+                Text("30 分钟").tag(30)
+                Text("60 分钟").tag(60)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            Button(action: {
+                if vm.scheduleTimeBlock(for: item, start: slot.start, durationMinutes: timeBlockDuration) {
+                    timeBlockScheduled = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        showTimeBlock = false
+                    }
+                }
+            }) {
+                Text(timeBlockScheduled ? "已写入系统日历" : "写入日历")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .background(timeBlockScheduled ? Color.green : Color.blue, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+            .disabled(timeBlockScheduled)
+        }
+        .padding(14)
+        .frame(width: 236)
     }
 }
 

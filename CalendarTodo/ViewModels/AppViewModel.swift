@@ -1,6 +1,7 @@
 import Foundation
 import EventKit
 import AppKit
+import WidgetKit
 
 enum CalendarAccessState {
     case unknown
@@ -51,6 +52,7 @@ class AppViewModel: ObservableObject {
     private var storeObserver: NSObjectProtocol?
     private var dayChangeObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
+    private var externalTodoObserver: NSObjectProtocol?
     private var refreshDebounceWorkItem: DispatchWorkItem?
     private var midnightTimer: Timer?
 
@@ -70,6 +72,7 @@ class AppViewModel: ObservableObject {
         if let storeObserver { NotificationCenter.default.removeObserver(storeObserver) }
         if let dayChangeObserver { NotificationCenter.default.removeObserver(dayChangeObserver) }
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        if let externalTodoObserver { DistributedNotificationCenter.default().removeObserver(externalTodoObserver) }
         refreshDebounceWorkItem?.cancel()
         midnightTimer?.invalidate()
     }
@@ -99,6 +102,15 @@ class AppViewModel: ObservableObject {
             queue: .main
         ) { [weak self] _ in
             self?.handleDayBoundaryPassed()
+        }
+
+        externalTodoObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.local.CalendarTodo.ExternalTodoAdded"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.load()
+            self?.syncWidgetSnapshot()
         }
     }
 
@@ -188,6 +200,7 @@ class AppViewModel: ObservableObject {
         }.sorted { $0.startDate < $1.startDate }
         calendarAccess = .granted
         lastCalendarRefresh = Date()
+        syncWidgetSnapshot()
     }
 
     var visibleCalendarEvents: [CalendarEvent] {
@@ -355,6 +368,28 @@ class AppViewModel: ObservableObject {
         save()
     }
 
+    @discardableResult
+    func scheduleTimeBlock(for item: TodoItem, start: Date, durationMinutes: Int = 30) -> Bool {
+        guard case .granted = calendarAccess,
+              let targetCalendar = eventStore.defaultCalendarForNewEvents else {
+            return false
+        }
+        let event = EKEvent(eventStore: eventStore)
+        event.calendar = targetCalendar
+        event.title = item.title
+        event.notes = item.notes.isEmpty ? "由 CalendarTodo 时间块创建" : item.notes
+        event.startDate = start
+        event.endDate = start.addingTimeInterval(TimeInterval(max(15, durationMinutes) * 60))
+        do {
+            try eventStore.save(event, span: .thisEvent, commit: true)
+            fetchEvents()
+            return true
+        } catch {
+            calendarAccess = .failed("写入日历失败：\(error.localizedDescription)")
+            return false
+        }
+    }
+
     func updateTodo(_ item: TodoItem, title: String, notes: String, date: Date, priority: Priority, listIdentifier: String? = nil) {
         guard let i = todos.firstIndex(where: { $0.id == item.id }) else { return }
         todos[i].title = title
@@ -483,6 +518,31 @@ class AppViewModel: ObservableObject {
         if let d = try? JSONEncoder().encode(todos) {
             userDefaults.set(d, forKey: todosKey)
         }
+        syncWidgetSnapshot()
+    }
+
+    func buildWidgetSnapshot(now: Date = Date()) -> CalendarTodoWidgetSnapshot {
+        let todayEvents = eventsToday().prefix(6).map {
+            WidgetEventItem(id: $0.id, title: $0.title, startDate: $0.startDate, endDate: $0.endDate, isAllDay: $0.isAllDay, calendar: $0.calendar)
+        }
+        let todayTodos = todosToday()
+        let widgetTodos = todayTodos.prefix(8).map {
+            WidgetTodoItem(id: $0.id, title: $0.title, date: $0.date, priorityRaw: $0.priority.rawValue, isCompleted: $0.isCompleted)
+        }
+        return CalendarTodoWidgetSnapshot(
+            updatedAt: now,
+            events: Array(todayEvents),
+            todos: Array(widgetTodos),
+            completedToday: todayTodos.filter(\.isCompleted).count,
+            totalToday: todayTodos.count,
+            overdueCount: todosOverdue().count
+        )
+    }
+
+    private func syncWidgetSnapshot() {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        buildWidgetSnapshot().save()
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func load() {

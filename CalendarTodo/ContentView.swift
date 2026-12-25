@@ -34,6 +34,7 @@ enum AppTab: String, CaseIterable {
 struct ContentView: View {
     @EnvironmentObject var vm: AppViewModel
     @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var focusTimer: FocusTimerManager
     @State private var selectedTab: AppTab = .today
     @State private var showSettings = false
     @State private var horizontalScrollMonitor: Any?
@@ -49,7 +50,13 @@ struct ContentView: View {
                 HeaderBar(showSettings: $showSettings)
                     .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
                 TabBar(selected: $selectedTab, ns: tabNS)
-                    .padding(.horizontal, 18).padding(.bottom, 12)
+                    .padding(.horizontal, 18).padding(.bottom, 10)
+                if focusTimer.isActive {
+                    FocusTimerBanner()
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 10)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 Divider().opacity(0.12)
                 Group {
                     switch selectedTab {
@@ -347,5 +354,87 @@ struct TabBar: View {
         }
         .padding(4)
         .background(Color.primary.opacity(0.05), in: Capsule())
+    }
+}
+
+struct FocusTimerBanner: View {
+    @EnvironmentObject var vm: AppViewModel
+    @EnvironmentObject var focusTimer: FocusTimerManager
+
+    var body: some View {
+        if let todo = focusTimer.activeTodo {
+            VStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: focusTimer.didCompleteSession ? "checkmark.seal.fill" : "timer")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(focusTimer.didCompleteSession ? .green : .orange)
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(todo.title)
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                        Text(focusTimer.didCompleteSession ? "专注完成！" : (focusTimer.isRunning ? "专注中" : "已暂停"))
+                            .font(.system(size: 10))
+                            .foregroundColor(.secondary)
+                    }
+
+                    Spacer()
+
+                    Text(focusTimer.formattedRemaining)
+                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .foregroundColor(focusTimer.didCompleteSession ? .green : .orange)
+
+                    if !focusTimer.didCompleteSession {
+                        Button(action: { focusTimer.togglePause() }) {
+                            Image(systemName: focusTimer.isRunning ? "pause.fill" : "play.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(.primary)
+                                .frame(width: 24, height: 24)
+                                .background(Color.primary.opacity(0.08), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button(action: {
+                        if !todo.isCompleted {
+                            vm.toggleComplete(todo)
+                        }
+                        withAnimation { focusTimer.stop() }
+                    }) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 24, height: 24)
+                            .background(Color.green, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("完成该待办并结束专注")
+
+                    Button(action: { withAnimation { focusTimer.stop() } }) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundColor(.secondary)
+                            .frame(width: 22, height: 22)
+                            .background(Color.primary.opacity(0.06), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("停止专注")
+                }
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.08))
+                        Capsule()
+                            .fill(focusTimer.didCompleteSession ? Color.green : Color.orange)
+                            .frame(width: geo.size.width * focusTimer.progress)
+                            .animation(.linear(duration: 0.4), value: focusTimer.progress)
+                    }
+                }
+                .frame(height: 3)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background((focusTimer.didCompleteSession ? Color.green : Color.orange).opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+        }
     }
 }

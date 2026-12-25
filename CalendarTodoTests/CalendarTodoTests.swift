@@ -220,4 +220,67 @@ final class CalendarTodoTests: XCTestCase {
         appSettings.toggleCalendarVisibility("cal-holiday")
         XCTAssertEqual(filteredVM.eventsToday().map(\.id), ["e1"])
     }
+
+    func testFocusTimerLifecycle() {
+        let timer = FocusTimerManager(enableSystemAlerts: false)
+        let todo = TodoItem(title: "写架构文档", date: Date())
+
+        timer.start(todo: todo, durationMinutes: 1)
+        XCTAssertTrue(timer.isActive)
+        XCTAssertTrue(timer.isRunning)
+        XCTAssertEqual(timer.formattedRemaining, "01:00")
+        XCTAssertEqual(timer.menuBarTitle, " 01:00 写架构文档")
+
+        timer.tick()
+        XCTAssertEqual(timer.formattedRemaining, "00:59")
+
+        timer.togglePause()
+        XCTAssertFalse(timer.isRunning)
+        timer.tick()
+        XCTAssertEqual(timer.formattedRemaining, "00:59")
+
+        timer.togglePause()
+        for _ in 0..<59 {
+            timer.tick()
+        }
+        XCTAssertTrue(timer.didCompleteSession)
+        XCTAssertFalse(timer.isRunning)
+        XCTAssertEqual(timer.menuBarTitle, " ✓ 写架构文档")
+
+        timer.stop()
+        XCTAssertFalse(timer.isActive)
+        XCTAssertNil(timer.menuBarTitle)
+    }
+
+    func testTimeBlockPlannerSkipsBusyEvents() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+        // Reference time: 10:07 -> rounds up to 10:15
+        let ref = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 10, minute: 7))!
+        let busyStart = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 10, minute: 30))!
+        let busyEnd = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 11, minute: 20))!
+        let busy = CalendarEvent(id: "b1", title: "周会", startDate: busyStart, endDate: busyEnd, isAllDay: false, calendar: "工作")
+
+        // 30m slot starting 10:15 would collide with 10:30-11:20, so it shifts to 11:30-12:00
+        let slot = TimeBlockPlanner.nextAvailableSlot(after: ref, durationMinutes: 30, busyEvents: [busy], calendar: cal)
+        let startComps = cal.dateComponents([.hour, .minute], from: slot.start)
+        let endComps = cal.dateComponents([.hour, .minute], from: slot.end)
+        XCTAssertEqual(startComps.hour, 11)
+        XCTAssertEqual(startComps.minute, 30)
+        XCTAssertEqual(endComps.hour, 12)
+        XCTAssertEqual(endComps.minute, 0)
+    }
+
+    func testWidgetSnapshotRoundTrip() {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("widget-test-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        vm.addTodo(title: "检查发布产物", date: Date(), priority: .high)
+        let snapshot = vm.buildWidgetSnapshot()
+        snapshot.save(to: tmp)
+
+        let loaded = CalendarTodoWidgetSnapshot.load(from: tmp)
+        XCTAssertEqual(loaded?.totalToday, 1)
+        XCTAssertEqual(loaded?.todos.first?.title, "检查发布产物")
+    }
 }

@@ -4,6 +4,7 @@ import Combine
 class AppDelegate: NSObject, NSApplicationDelegate {
     var vm: AppViewModel?
     var settings: AppSettings?
+    var focusTimer: FocusTimerManager?
     var panelController: EdgePanelController?
     var statusItem: NSStatusItem?
     private let hotKeyManager = HotKeyManager()
@@ -36,8 +37,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         let appSettings = AppSettings()
         let viewModel = AppViewModel(settings: appSettings)
+        let timerManager = FocusTimerManager()
         self.vm = viewModel
         self.settings = appSettings
+        self.focusTimer = timerManager
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let btn = statusItem?.button {
@@ -51,8 +54,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             btn.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
 
-        panelController = EdgePanelController(vm: viewModel, settings: appSettings)
-        bindMenuBarAndHotKey(vm: viewModel, settings: appSettings)
+        panelController = EdgePanelController(vm: viewModel, settings: appSettings, focusTimer: timerManager)
+        bindMenuBarAndHotKey(vm: viewModel, settings: appSettings, focusTimer: timerManager)
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             NSApp.activate(ignoringOtherApps: true)
@@ -71,11 +74,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    private func bindMenuBarAndHotKey(vm: AppViewModel, settings: AppSettings) {
+    private func bindMenuBarAndHotKey(vm: AppViewModel, settings: AppSettings, focusTimer: FocusTimerManager) {
         Publishers.CombineLatest4(vm.$calendarEvents, vm.$todos, settings.$menuBarDisplayMode, settings.$hiddenCalendarIDs)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _, todos, mode, _ in
                 self?.updateStatusBarTitle(events: vm.visibleCalendarEvents, todos: todos, mode: mode)
+            }
+            .store(in: &cancellables)
+
+        Publishers.CombineLatest3(focusTimer.$activeTodo, focusTimer.$remainingSeconds, focusTimer.$didCompleteSession)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _, _, _ in
+                guard let self, let vm = self.vm, let settings = self.settings else { return }
+                self.updateStatusBarTitle(events: vm.visibleCalendarEvents, todos: vm.todos, mode: settings.menuBarDisplayMode)
             }
             .store(in: &cancellables)
 
@@ -96,6 +107,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateStatusBarTitle(events: [CalendarEvent], todos: [TodoItem], mode: MenuBarDisplayMode) {
         guard let button = statusItem?.button else { return }
+        if let focusTitle = focusTimer?.menuBarTitle {
+            button.title = focusTitle
+            return
+        }
         button.title = MenuBarSummaryFormatter.title(mode: mode, events: events, todos: todos)
     }
 

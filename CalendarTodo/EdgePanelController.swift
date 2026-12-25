@@ -17,12 +17,14 @@ class EdgePanelController {
     private var hideWorkItem: DispatchWorkItem?
     private let vm: AppViewModel
     private let settings: AppSettings
+    private let focusTimer: FocusTimerManager
     private let panelWidth: CGFloat = 360
     private let edgeHoverWidth: CGFloat = 16
 
-    init(vm: AppViewModel, settings: AppSettings) {
+    init(vm: AppViewModel, settings: AppSettings, focusTimer: FocusTimerManager) {
         self.vm = vm
         self.settings = settings
+        self.focusTimer = focusTimer
         setupPanel()
         setupMouseMonitor()
         hideObserver = NotificationCenter.default.addObserver(
@@ -77,6 +79,7 @@ class EdgePanelController {
         let root = ContentView()
             .environmentObject(vm)
             .environmentObject(settings)
+            .environmentObject(focusTimer)
         let hosting = NSHostingView(rootView: root)
         hosting.frame = panel.contentView!.bounds
         hosting.autoresizingMask = [.width, .height]

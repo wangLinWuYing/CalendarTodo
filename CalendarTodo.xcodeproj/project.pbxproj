@@ -26,7 +26,14 @@
 		B019 /* MeetingLinkExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A019 /* MeetingLinkExtractor.swift */; };
 		B020 /* NaturalLanguageParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A020 /* NaturalLanguageParser.swift */; };
 		B021 /* MiniCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A021 /* MiniCalendarView.swift */; };
+		B022 /* FocusTimerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A022 /* FocusTimerManager.swift */; };
+		B023 /* TimeBlockPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A023 /* TimeBlockPlanner.swift */; };
+		B024 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A024 /* WidgetSnapshot.swift */; };
+		B025 /* CalendarTodoIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A025 /* CalendarTodoIntents.swift */; };
 		B101 /* CalendarTodoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A101 /* CalendarTodoTests.swift */; };
+		B201 /* CalendarTodoWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A201 /* CalendarTodoWidget.swift */; };
+		B202 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A024 /* WidgetSnapshot.swift */; };
+		B203 /* CalendarTodoWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = PROD3 /* CalendarTodoWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -37,7 +44,28 @@
 			remoteGlobalIDString = TGT1;
 			remoteInfo = CalendarTodo;
 		};
+		PROXY2 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = PROJ /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = TGT3;
+			remoteInfo = CalendarTodoWidgetExtension;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		COPY_PLUGINS /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B203 /* CalendarTodoWidgetExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		A001 /* CalendarTodoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarTodoApp.swift; sourceTree = "<group>"; };
@@ -59,9 +87,16 @@
 		A019 /* MeetingLinkExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingLinkExtractor.swift; sourceTree = "<group>"; };
 		A020 /* NaturalLanguageParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NaturalLanguageParser.swift; sourceTree = "<group>"; };
 		A021 /* MiniCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniCalendarView.swift; sourceTree = "<group>"; };
+		A022 /* FocusTimerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusTimerManager.swift; sourceTree = "<group>"; };
+		A023 /* TimeBlockPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeBlockPlanner.swift; sourceTree = "<group>"; };
+		A024 /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
+		A025 /* CalendarTodoIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarTodoIntents.swift; sourceTree = "<group>"; };
 		A101 /* CalendarTodoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarTodoTests.swift; sourceTree = "<group>"; };
+		A201 /* CalendarTodoWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarTodoWidget.swift; sourceTree = "<group>"; };
+		A202 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		PROD /* CalendarTodo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CalendarTodo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		PROD2 /* CalendarTodoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CalendarTodoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		PROD3 /* CalendarTodoWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CalendarTodoWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -77,6 +112,12 @@
 			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		FW03 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -85,6 +126,7 @@
 			children = (
 				MAINGRP,
 				TESTGRP,
+				WIDGETGRP,
 				PRODGRP,
 			);
 			sourceTree = "<group>";
@@ -94,6 +136,7 @@
 			children = (
 				PROD,
 				PROD2,
+				PROD3,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -122,11 +165,21 @@
 			path = CalendarTodoTests;
 			sourceTree = "<group>";
 		};
+		WIDGETGRP = {
+			isa = PBXGroup;
+			children = (
+				A201,
+				A202,
+			);
+			path = CalendarTodoWidget;
+			sourceTree = "<group>";
+		};
 		MODGRP = {
 			isa = PBXGroup;
 			children = (
 				A003,
 				A015,
+				A024,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -137,6 +190,9 @@
 				A016,
 				A019,
 				A020,
+				A022,
+				A023,
+				A025,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -174,9 +230,12 @@
 				SRC1,
 				FW01,
 				RES1,
+				COPY_PLUGINS,
 			);
 			buildRules = ();
-			dependencies = ();
+			dependencies = (
+				DEP2,
+			);
 			name = CalendarTodo;
 			productName = CalendarTodo;
 			productReference = PROD;
@@ -198,6 +257,20 @@
 			productReference = PROD2;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		TGT3 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CFGLIST3;
+			buildPhases = (
+				SRC3,
+				FW03,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = CalendarTodoWidgetExtension;
+			productName = CalendarTodoWidgetExtension;
+			productReference = PROD3;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -214,6 +287,9 @@
 					TGT2 = {
 						CreatedOnToolsVersion = 15.0;
 						TestTargetID = TGT1;
+					};
+					TGT3 = {
+						CreatedOnToolsVersion = 15.0;
 					};
 				};
 			};
@@ -233,6 +309,7 @@
 			targets = (
 				TGT1,
 				TGT2,
+				TGT3,
 			);
 		};
 /* End PBXProject section */
@@ -271,6 +348,10 @@
 				B019,
 				B020,
 				B021,
+				B022,
+				B023,
+				B024,
+				B025,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -282,6 +363,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		SRC3 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B201,
+				B202,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -289,6 +379,11 @@
 			isa = PBXTargetDependency;
 			target = TGT1 /* CalendarTodo */;
 			targetProxy = PROXY1 /* PBXContainerItemProxy */;
+		};
+		DEP2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = TGT3 /* CalendarTodoWidgetExtension */;
+			targetProxy = PROXY2 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -417,7 +512,7 @@
 				CODE_SIGN_ENTITLEMENTS = "";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -432,7 +527,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -448,7 +543,7 @@
 				CODE_SIGN_ENTITLEMENTS = "";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -463,7 +558,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -476,10 +571,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodoTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
@@ -492,14 +587,64 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.2.0;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodoTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CalendarTodo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/CalendarTodo";
+			};
+			name = Release;
+		};
+		TGT3_DEBUG = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 4;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CalendarTodoWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodo.Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		TGT3_RELEASE = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 4;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CalendarTodoWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.local.CalendarTodo.Widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
 		};
@@ -529,6 +674,15 @@
 			buildConfigurations = (
 				TGT2_DEBUG,
 				TGT2_RELEASE,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		CFGLIST3 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				TGT3_DEBUG,
+				TGT3_RELEASE,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
