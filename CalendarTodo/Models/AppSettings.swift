@@ -116,6 +116,8 @@ final class AppSettings: ObservableObject {
         static let hiddenCalendarIDs = "settings.hiddenCalendarIDs"
         static let meetingAlertEnabled = "settings.meetingAlertEnabled"
         static let meetingAlertLeadMinutes = "settings.meetingAlertLeadMinutes"
+        static let meetingAlertOnlyWithLink = "settings.meetingAlertOnlyWithLink"
+        static let customMeetingDomains = "settings.customMeetingDomains"
         static let defaultFocusMinutes = "settings.defaultFocusMinutes"
         static let language = "settings.language"
     }
@@ -152,6 +154,12 @@ final class AppSettings: ObservableObject {
     @Published var meetingAlertLeadMinutes: Int {
         didSet { defaults.set(meetingAlertLeadMinutes, forKey: Keys.meetingAlertLeadMinutes) }
     }
+    @Published var meetingAlertOnlyWithLink: Bool {
+        didSet { defaults.set(meetingAlertOnlyWithLink, forKey: Keys.meetingAlertOnlyWithLink) }
+    }
+    @Published var customMeetingDomains: String {
+        didSet { defaults.set(customMeetingDomains, forKey: Keys.customMeetingDomains) }
+    }
     @Published var defaultFocusMinutes: Int {
         didSet { defaults.set(defaultFocusMinutes, forKey: Keys.defaultFocusMinutes) }
     }
@@ -175,12 +183,21 @@ final class AppSettings: ObservableObject {
         self.hiddenCalendarIDs = Set(userDefaults.stringArray(forKey: Keys.hiddenCalendarIDs) ?? [])
         self.meetingAlertEnabled = userDefaults.object(forKey: Keys.meetingAlertEnabled) as? Bool ?? true
         self.meetingAlertLeadMinutes = userDefaults.object(forKey: Keys.meetingAlertLeadMinutes) as? Int ?? 2
+        self.meetingAlertOnlyWithLink = userDefaults.object(forKey: Keys.meetingAlertOnlyWithLink) as? Bool ?? false
+        self.customMeetingDomains = userDefaults.string(forKey: Keys.customMeetingDomains) ?? ""
         self.defaultFocusMinutes = userDefaults.object(forKey: Keys.defaultFocusMinutes) as? Int ?? 25
         self.language = AppLanguage(rawValue: userDefaults.string(forKey: Keys.language) ?? "") ?? .system
 
         if syncLoginItem {
             refreshLaunchAtLoginStatus()
         }
+    }
+
+    var parsedCustomMeetingDomains: [String] {
+        customMeetingDomains
+            .components(separatedBy: CharacterSet(charactersIn: ",;\n "))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty }
     }
 
     func isCalendarVisible(_ id: String) -> Bool {

@@ -5,6 +5,10 @@ struct DayTimelineView: View {
     let todos: [TodoItem]
     let language: AppLanguage
     let onSelectHour: (Date) -> Void
+    var onRescheduleEvent: ((CalendarEvent, Date) -> Void)? = nil
+
+    @State private var draggingEventID: String?
+    @State private var dragDeltaY: CGFloat = 0
 
     private let calendar = Calendar.current
     private let hourHeight: CGFloat = 46
@@ -84,10 +88,12 @@ struct DayTimelineView: View {
                     .offset(y: nowY - 3)
                 }
 
-                // Timed calendar events
+                // Timed calendar events (supports vertical drag to reschedule in 15-min steps)
                 ForEach(timedEvents) { event in
                     if let rect = blockGeometry(start: event.startDate, end: event.endDate, startHour: range.lowerBound) {
                         let baseColor = event.color.map { Color($0) } ?? Color.blue
+                        let isDragging = draggingEventID == event.id
+                        let offsetY = rect.top + (isDragging ? dragDeltaY : 0)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(event.title)
                                 .font(.system(size: 11, weight: .semibold))
@@ -99,13 +105,30 @@ struct DayTimelineView: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .frame(maxWidth: .infinity, minHeight: rect.height, maxHeight: rect.height, alignment: .topLeading)
-                        .background(baseColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 8))
+                        .background(baseColor.opacity(isDragging ? 0.28 : 0.16), in: RoundedRectangle(cornerRadius: 8))
                         .overlay(alignment: .leading) {
                             RoundedRectangle(cornerRadius: 2).fill(baseColor).frame(width: 3)
                         }
                         .padding(.leading, 46)
                         .padding(.trailing, 4)
-                        .offset(y: rect.top)
+                        .offset(y: max(0, offsetY))
+                        .gesture(
+                            DragGesture(minimumDistance: 6)
+                                .onChanged { value in
+                                    draggingEventID = event.id
+                                    dragDeltaY = value.translation.height
+                                }
+                                .onEnded { value in
+                                    let quarterHeight = hourHeight / 4.0
+                                    let snappedQuarters = Int((value.translation.height / quarterHeight).rounded())
+                                    draggingEventID = nil
+                                    dragDeltaY = 0
+                                    if snappedQuarters != 0,
+                                       let newStart = calendar.date(byAdding: .minute, value: snappedQuarters * 15, to: event.startDate) {
+                                        onRescheduleEvent?(event, newStart)
+                                    }
+                                }
+                        )
                     }
                 }
 

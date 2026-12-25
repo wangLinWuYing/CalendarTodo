@@ -20,12 +20,12 @@ enum MeetingLinkExtractor {
         ("webex.com", "Webex")
     ]
 
-    static func extract(from event: CalendarEvent) -> MeetingLink? {
-        extract(url: event.url, location: event.location, notes: event.notes)
+    static func extract(from event: CalendarEvent, customDomains: [String] = []) -> MeetingLink? {
+        extract(url: event.url, location: event.location, notes: event.notes, customDomains: customDomains)
     }
 
-    static func extract(url: URL?, location: String, notes: String) -> MeetingLink? {
-        if let url, let matched = match(url: url) {
+    static func extract(url: URL?, location: String, notes: String, customDomains: [String] = []) -> MeetingLink? {
+        if let url, let matched = match(url: url, customDomains: customDomains) {
             return matched
         }
         let combined = [location, notes].filter { !$0.isEmpty }.joined(separator: "\n")
@@ -35,17 +35,23 @@ enum MeetingLinkExtractor {
         }
         let range = NSRange(combined.startIndex..<combined.endIndex, in: combined)
         for result in detector.matches(in: combined, options: [], range: range) {
-            if let candidate = result.url, let matched = match(url: candidate) {
+            if let candidate = result.url, let matched = match(url: candidate, customDomains: customDomains) {
                 return matched
             }
         }
         return nil
     }
 
-    private static func match(url: URL) -> MeetingLink? {
+    private static func match(url: URL, customDomains: [String]) -> MeetingLink? {
         guard let host = url.host?.lowercased() else { return nil }
         for item in providers where host.contains(item.hostFragment) {
             return MeetingLink(url: url, provider: item.name)
+        }
+        for domain in customDomains {
+            let clean = domain.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if !clean.isEmpty && host.contains(clean) {
+                return MeetingLink(url: url, provider: clean)
+            }
         }
         return nil
     }

@@ -127,6 +127,21 @@ struct SettingsView: View {
                         }
                         .disabled(!settings.meetingAlertEnabled)
 
+                        Toggle("仅对含会议链接的日程弹强提醒", isOn: $settings.meetingAlertOnlyWithLink)
+                            .font(.system(size: 12))
+                            .disabled(!settings.meetingAlertEnabled)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("自定义会议域名（逗号分隔）")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                            TextField("例如：meet.company.com, vc.corp.net", text: $settings.customMeetingDomains)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 12))
+                                .padding(7)
+                                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
+                        }
+
                         HStack {
                             Text("默认专注时长").font(.system(size: 12)).foregroundColor(.secondary)
                             Spacer()
@@ -171,6 +186,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             shortcutRow("⌘ 1 / 2 / 3", "切换 今天 / 接下来 / 待办")
                             shortcutRow("⌘ 4", "打开 7 天时间洞察")
+                            shortcutRow("⌘ K", "快捷命令面板")
                             shortcutRow("⌘ N", "新建待办")
                             shortcutRow("⌘ F", "搜索待办")
                             shortcutRow("⌘ R", "立即同步日历与提醒事项")

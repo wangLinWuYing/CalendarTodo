@@ -63,10 +63,18 @@ struct TodayTab: View {
                 }
 
                 if viewMode == 1 {
-                    DayTimelineView(events: events, todos: todos, language: lang) { hourDate in
-                        eventInitialDate = hourDate
-                        showAddEvent = true
-                    }
+                    DayTimelineView(
+                        events: events,
+                        todos: todos,
+                        language: lang,
+                        onSelectHour: { hourDate in
+                            eventInitialDate = hourDate
+                            showAddEvent = true
+                        },
+                        onRescheduleEvent: { event, newStart in
+                            withAnimation { _ = vm.rescheduleCalendarEvent(id: event.id, newStart: newStart) }
+                        }
+                    )
                 } else {
                     if nextEvent != nil || nextTodo != nil {
                         NextFocusCard(event: nextEvent, todo: nextTodo)

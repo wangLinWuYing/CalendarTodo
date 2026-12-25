@@ -394,6 +394,31 @@ final class CalendarTodoTests: XCTestCase {
         XCTAssertEqual(URLCommand.parse(URL(string: "calendartodo://insights")!), .openInsights)
     }
 
+    func testCommandPaletteCustomMeetingDomainsAndEventReschedule() {
+        let actions = [
+            PaletteAction(id: "a", title: "复制今日 Markdown 日报", subtitle: "", icon: "doc", shortcut: "", keywords: ["daily", "report"]),
+            PaletteAction(id: "b", title: "打开偏好设置", subtitle: "", icon: "gear", shortcut: "", keywords: ["settings"])
+        ]
+        XCTAssertEqual(CommandPaletteMatcher.filter(actions, query: "daily").map(\.id), ["a"])
+        XCTAssertEqual(CommandPaletteMatcher.filter(actions, query: "设置").map(\.id), ["b"])
+        XCTAssertEqual(CommandPaletteMatcher.filter(actions, query: "").count, 2)
+
+        let corpEvent = CalendarEvent(
+            id: "corp-1", title: "内部对齐", startDate: Date().addingTimeInterval(60), endDate: Date().addingTimeInterval(1860),
+            isAllDay: false, calendar: "工作", notes: "Join https://meet.mycorp.internal/room/42"
+        )
+        XCTAssertNil(MeetingLinkExtractor.extract(from: corpEvent))
+        XCTAssertEqual(MeetingLinkExtractor.extract(from: corpEvent, customDomains: ["meet.mycorp.internal"])?.provider, "meet.mycorp.internal")
+        XCTAssertNotNil(MeetingAlertEvaluator.nextImminentEvent(events: [corpEvent], leadMinutes: 2, onlyWithMeetingLink: true, customDomains: ["meet.mycorp.internal"]))
+
+        vm.calendarEvents = [corpEvent]
+        let shifted = corpEvent.startDate.addingTimeInterval(1800)
+        XCTAssertTrue(vm.rescheduleCalendarEvent(id: "corp-1", newStart: shifted))
+        XCTAssertEqual(vm.calendarEvents.first?.startDate.timeIntervalSince1970 ?? 0, shifted.timeIntervalSince1970, accuracy: 1)
+        XCTAssertTrue(vm.deleteCalendarEvent(id: "corp-1"))
+        XCTAssertTrue(vm.calendarEvents.isEmpty)
+    }
+
     @MainActor
     func testCaptureDocumentationScreenshotsIfRequested() throws {
         guard let outputDir = ProcessInfo.processInfo.environment["CALENDARTODO_SCREENSHOT_DIR"],

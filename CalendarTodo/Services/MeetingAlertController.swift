@@ -7,15 +7,19 @@ enum MeetingAlertEvaluator {
         events: [CalendarEvent],
         now: Date = Date(),
         leadMinutes: Int = 2,
-        alertedIDs: Set<String> = []
+        alertedIDs: Set<String> = [],
+        onlyWithMeetingLink: Bool = false,
+        customDomains: [String] = []
     ) -> CalendarEvent? {
         let lead = TimeInterval(max(1, leadMinutes) * 60)
         return events
             .filter { event in
                 guard !event.isAllDay else { return false }
                 guard !alertedIDs.contains(event.id) else { return false }
+                if onlyWithMeetingLink && MeetingLinkExtractor.extract(from: event, customDomains: customDomains) == nil {
+                    return false
+                }
                 let untilStart = event.startDate.timeIntervalSince(now)
-                // Alert from `lead` seconds before start up to 60s after start
                 return untilStart <= lead && untilStart >= -60 && event.endDate > now
             }
             .sorted { $0.startDate < $1.startDate }
@@ -27,6 +31,7 @@ final class MeetingAlertController {
     private var panel: NSPanel?
     private var checkTimer: Timer?
     private var autoDismissWorkItem: DispatchWorkItem?
+    private var snoozeWorkItems: [String: DispatchWorkItem] = [:]
     private var alertedEventIDs: Set<String> = []
     private weak var vm: AppViewModel?
     private weak var settings: AppSettings?
@@ -42,6 +47,7 @@ final class MeetingAlertController {
     deinit {
         checkTimer?.invalidate()
         autoDismissWorkItem?.cancel()
+        snoozeWorkItems.values.forEach { $0.cancel() }
         panel?.orderOut(nil)
     }
 
@@ -51,7 +57,9 @@ final class MeetingAlertController {
             events: vm.visibleCalendarEvents,
             now: Date(),
             leadMinutes: settings.meetingAlertLeadMinutes,
-            alertedIDs: alertedEventIDs
+            alertedIDs: alertedEventIDs,
+            onlyWithMeetingLink: settings.meetingAlertOnlyWithLink,
+            customDomains: settings.parsedCustomMeetingDomains
         ) else {
             return
         }
@@ -62,7 +70,7 @@ final class MeetingAlertController {
     func showBanner(for event: CalendarEvent) {
         dismiss()
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
-        let width: CGFloat = 390
+        let width: CGFloat = 430
         let height: CGFloat = 78
         let sf = screen.visibleFrame
         let frame = NSRect(x: sf.midX - width / 2, y: sf.maxY - height - 16, width: width, height: height)
@@ -79,7 +87,8 @@ final class MeetingAlertController {
         alertPanel.hasShadow = true
         alertPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
-        let link = MeetingLinkExtractor.extract(from: event)
+        let customDomains = settings?.parsedCustomMeetingDomains ?? []
+        let link = MeetingLinkExtractor.extract(from: event, customDomains: customDomains)
         let view = MeetingAlertBannerView(
             event: event,
             meetingLink: link,
@@ -88,6 +97,9 @@ final class MeetingAlertController {
                     NSWorkspace.shared.open(url)
                 }
                 self?.dismiss()
+            },
+            onSnooze: { [weak self] in
+                self?.snooze(event: event, minutes: 5)
             },
             onDismiss: { [weak self] in
                 self?.dismiss()
@@ -107,6 +119,18 @@ final class MeetingAlertController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 45, execute: dismissWork)
     }
 
+    private func snooze(event: CalendarEvent, minutes: Int) {
+        dismiss()
+        snoozeWorkItems[event.id]?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.snoozeWorkItems.removeValue(forKey: event.id)
+            guard event.endDate > Date() else { return }
+            self?.showBanner(for: event)
+        }
+        snoozeWorkItems[event.id] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + TimeInterval(minutes * 60), execute: work)
+    }
+
     func dismiss() {
         autoDismissWorkItem?.cancel()
         autoDismissWorkItem = nil
@@ -119,6 +143,7 @@ struct MeetingAlertBannerView: View {
     let event: CalendarEvent
     let meetingLink: MeetingLink?
     let onJoin: () -> Void
+    let onSnooze: () -> Void
     let onDismiss: () -> Void
 
     private var timingText: String {
@@ -128,13 +153,13 @@ struct MeetingAlertBannerView: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             ZStack {
                 Circle()
                     .fill(Color.blue.opacity(0.16))
-                    .frame(width: 40, height: 40)
+                    .frame(width: 38, height: 38)
                 Image(systemName: meetingLink != nil ? "video.fill" : "bell.badge.fill")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(.blue)
             }
 
@@ -156,12 +181,23 @@ struct MeetingAlertBannerView: View {
 
             Spacer(minLength: 4)
 
+            Button(action: onSnooze) {
+                Text("5m后")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.07), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .help("5 分钟后再次提醒")
+
             if meetingLink != nil {
                 Button(action: onJoin) {
                     Text("立即入会")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(.white)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 7)
                         .background(Color.blue, in: Capsule())
                 }
@@ -170,9 +206,9 @@ struct MeetingAlertBannerView: View {
 
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundColor(.secondary)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 24, height: 24)
                     .background(Color.primary.opacity(0.07), in: Circle())
             }
             .buttonStyle(.plain)

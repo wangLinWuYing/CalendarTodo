@@ -474,6 +474,86 @@ class AppViewModel: ObservableObject {
         }
     }
 
+    @discardableResult
+    func updateCalendarEvent(
+        id: String,
+        title: String,
+        startDate: Date,
+        endDate: Date,
+        location: String,
+        notes: String,
+        isAllDay: Bool
+    ) -> Bool {
+        if let idx = calendarEvents.firstIndex(where: { $0.id == id }) {
+            let old = calendarEvents[idx]
+            calendarEvents[idx] = CalendarEvent(
+                id: old.id,
+                title: title,
+                startDate: startDate,
+                endDate: isAllDay ? startDate : max(endDate, startDate.addingTimeInterval(900)),
+                isAllDay: isAllDay,
+                calendar: old.calendar,
+                calendarIdentifier: old.calendarIdentifier,
+                color: old.color,
+                location: location,
+                notes: notes,
+                url: old.url
+            )
+            calendarEvents.sort { $0.startDate < $1.startDate }
+        }
+        guard case .granted = calendarAccess,
+              let ekEvent = eventStore.event(withIdentifier: id) else {
+            syncWidgetSnapshot()
+            return true
+        }
+        ekEvent.title = title
+        ekEvent.location = location.isEmpty ? nil : location
+        ekEvent.notes = notes.isEmpty ? nil : notes
+        ekEvent.isAllDay = isAllDay
+        ekEvent.startDate = startDate
+        ekEvent.endDate = isAllDay ? startDate : max(endDate, startDate.addingTimeInterval(900))
+        do {
+            try eventStore.save(ekEvent, span: .thisEvent, commit: true)
+            fetchEvents()
+            return true
+        } catch {
+            calendarAccess = .failed("更新日程失败：\(error.localizedDescription)")
+            return false
+        }
+    }
+
+    @discardableResult
+    func rescheduleCalendarEvent(id: String, newStart: Date) -> Bool {
+        guard let existing = calendarEvents.first(where: { $0.id == id }) else { return false }
+        let duration = max(900, existing.endDate.timeIntervalSince(existing.startDate))
+        return updateCalendarEvent(
+            id: id,
+            title: existing.title,
+            startDate: newStart,
+            endDate: newStart.addingTimeInterval(duration),
+            location: existing.location,
+            notes: existing.notes,
+            isAllDay: existing.isAllDay
+        )
+    }
+
+    @discardableResult
+    func deleteCalendarEvent(id: String) -> Bool {
+        calendarEvents.removeAll { $0.id == id }
+        if case .granted = calendarAccess, let ekEvent = eventStore.event(withIdentifier: id) {
+            do {
+                try eventStore.remove(ekEvent, span: .thisEvent, commit: true)
+                fetchEvents()
+                return true
+            } catch {
+                calendarAccess = .failed("删除日程失败：\(error.localizedDescription)")
+                return false
+            }
+        }
+        syncWidgetSnapshot()
+        return true
+    }
+
     func updateTodo(
         _ item: TodoItem,
         title: String,

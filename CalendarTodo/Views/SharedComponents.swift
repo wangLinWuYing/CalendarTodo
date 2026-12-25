@@ -38,11 +38,13 @@ struct TipStrip: View {
 struct EventRow: View {
     let event: CalendarEvent
     @EnvironmentObject var vm: AppViewModel
+    @EnvironmentObject var settings: AppSettings
     @State private var isExpanded = false
+    @State private var showEditEvent = false
     @State private var createdFollowUp = false
 
     private var meetingLink: MeetingLink? {
-        MeetingLinkExtractor.extract(from: event)
+        MeetingLinkExtractor.extract(from: event, customDomains: settings.parsedCustomMeetingDomains)
     }
 
     private var timeText: String {
@@ -112,7 +114,7 @@ struct EventRow: View {
                             .foregroundColor(.secondary)
                             .lineLimit(4)
                     }
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         Button(action: {
                             vm.addTodo(
                                 title: "跟进：\(event.title)",
@@ -121,15 +123,35 @@ struct EventRow: View {
                             )
                             createdFollowUp = true
                         }) {
-                            Label(createdFollowUp ? "已加入待办" : "生成跟进待办", systemImage: createdFollowUp ? "checkmark" : "plus.circle")
+                            Label(createdFollowUp ? "已加入待办" : "转待办", systemImage: createdFollowUp ? "checkmark" : "plus.circle")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundColor(createdFollowUp ? .green : .accentColor)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 5)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
                                 .background((createdFollowUp ? Color.green : Color.accentColor).opacity(0.1), in: Capsule())
                         }
                         .buttonStyle(.plain)
                         .disabled(createdFollowUp)
+
+                        Button(action: { showEditEvent = true }) {
+                            Label("编辑", systemImage: "pencil")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(.secondary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Color.primary.opacity(0.06), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(action: { withAnimation { _ = vm.deleteCalendarEvent(id: event.id) } }) {
+                            Label("删除", systemImage: "trash")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(.red)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Color.red.opacity(0.1), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.leading, 14)
@@ -143,6 +165,12 @@ struct EventRow: View {
             withAnimation(.easeInOut(duration: 0.18)) {
                 isExpanded.toggle()
             }
+        }
+        .sheet(isPresented: $showEditEvent) {
+            AddEventView(isPresented: $showEditEvent, event: event).environmentObject(vm)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .calendarTodoPanelWillHide)) { _ in
+            showEditEvent = false
         }
     }
 }

@@ -38,6 +38,8 @@ struct ContentView: View {
     @State private var selectedTab: AppTab = .today
     @State private var showSettings = false
     @State private var showInsights = false
+    @State private var showCommandPalette = false
+    @State private var showQuickNewEvent = false
     @State private var horizontalScrollMonitor: Any?
     @State private var keyDownMonitor: Any?
     @State private var horizontalScrollAccumulator: CGFloat = 0
@@ -101,6 +103,15 @@ struct ContentView: View {
                 .environmentObject(settings)
                 .environmentObject(focusTimer)
         }
+        .sheet(isPresented: $showCommandPalette) {
+            CommandPaletteView(isPresented: $showCommandPalette, actions: paletteActions) { actionID in
+                executePaletteAction(actionID)
+            }
+            .environmentObject(settings)
+        }
+        .sheet(isPresented: $showQuickNewEvent) {
+            AddEventView(isPresented: $showQuickNewEvent).environmentObject(vm)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoOpenSettings)) { _ in
             showSettings = true
         }
@@ -117,6 +128,8 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoPanelWillHide)) { _ in
             showSettings = false
             showInsights = false
+            showCommandPalette = false
+            showQuickNewEvent = false
         }
         .onAppear {
             installHorizontalScrollMonitor()
@@ -160,6 +173,10 @@ struct ContentView: View {
                 showInsights = false
                 return true
             }
+            if showCommandPalette {
+                showCommandPalette = false
+                return true
+            }
             if NSApp.keyWindow?.attachedSheet != nil {
                 return false
             }
@@ -183,6 +200,9 @@ struct ContentView: View {
             return true
         case "4":
             showInsights = true
+            return true
+        case "k":
+            showCommandPalette = true
             return true
         case "n":
             selectedTab = .todos
@@ -255,6 +275,57 @@ struct ContentView: View {
         }
         horizontalScrollResetWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
+    }
+
+    private var paletteActions: [PaletteAction] {
+        let lang = settings.language
+        return [
+            PaletteAction(id: "new_todo", title: L10n.t("新建待办", "New Todo", language: lang), subtitle: L10n.t("支持自然语言时间解析", "Supports natural language dates", language: lang), icon: "plus.circle.fill", shortcut: "⌘N", keywords: ["todo", "add", "待办", "新建"]),
+            PaletteAction(id: "new_event", title: L10n.t("新建系统日程", "New Calendar Event", language: lang), subtitle: L10n.t("写入 Apple 日历", "Save to Apple Calendar", language: lang), icon: "calendar.badge.plus", shortcut: "", keywords: ["event", "calendar", "日程", "会议"]),
+            PaletteAction(id: "focus_next", title: L10n.t("开始专注下一个待办", "Focus Next Todo", language: lang), subtitle: L10n.t("启动 \(settings.defaultFocusMinutes) 分钟番茄钟", "Start \(settings.defaultFocusMinutes)m Pomodoro", language: lang), icon: "timer", shortcut: "", keywords: ["focus", "pomodoro", "专注", "番茄"]),
+            PaletteAction(id: "postpone_overdue", title: L10n.t("顺延全部逾期待办到今天", "Move Overdue to Today", language: lang), subtitle: L10n.t("批量调整过期事项", "Reschedule all overdue todos", language: lang), icon: "arrow.uturn.forward", shortcut: "", keywords: ["overdue", "postpone", "逾期", "顺延"]),
+            PaletteAction(id: "copy_daily", title: L10n.t("复制今日 Markdown 日报", "Copy Daily Markdown Report", language: lang), subtitle: L10n.t("含已完成、待办与专注时长", "Completed, pending & focus", language: lang), icon: "doc.on.doc", shortcut: "", keywords: ["report", "daily", "markdown", "日报"]),
+            PaletteAction(id: "copy_weekly", title: L10n.t("复制 7 天 Markdown 周报", "Copy Weekly Markdown Report", language: lang), subtitle: L10n.t("近 7 天会议与专注统计", "7-day meetings & focus summary", language: lang), icon: "doc.text", shortcut: "", keywords: ["weekly", "report", "周报"]),
+            PaletteAction(id: "open_insights", title: L10n.t("打开 7 天时间洞察", "Open 7-Day Time Insights", language: lang), subtitle: L10n.t("会议 vs 专注柱状图", "Meetings vs Focus chart", language: lang), icon: "chart.bar.fill", shortcut: "⌘4", keywords: ["insights", "stats", "洞察", "统计"]),
+            PaletteAction(id: "toggle_pin", title: settings.isPinned ? L10n.t("取消钉住侧边栏", "Unpin Sidebar", language: lang) : L10n.t("钉住侧边栏", "Pin Sidebar", language: lang), subtitle: L10n.t("移开鼠标不自动收起", "Keep panel open on hover out", language: lang), icon: "pin.fill", shortcut: "", keywords: ["pin", "钉住", "固定"]),
+            PaletteAction(id: "sync_now", title: L10n.t("立即同步日历与提醒事项", "Sync Calendar & Reminders", language: lang), subtitle: "", icon: "arrow.clockwise", shortcut: "⌘R", keywords: ["sync", "refresh", "同步", "刷新"]),
+            PaletteAction(id: "open_settings", title: L10n.t("打开偏好设置", "Open Preferences", language: lang), subtitle: "", icon: "gearshape.fill", shortcut: "⌘,", keywords: ["settings", "preferences", "设置"])
+        ]
+    }
+
+    private func executePaletteAction(_ id: String) {
+        switch id {
+        case "new_todo":
+            selectedTab = .todos
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .calendarTodoOpenNewTodo, object: nil) }
+        case "new_event":
+            showQuickNewEvent = true
+        case "focus_next":
+            if let next = vm.todosToday().first(where: { !$0.isCompleted }) ?? vm.todosPending().first {
+                withAnimation { focusTimer.start(todo: next, durationMinutes: settings.defaultFocusMinutes) }
+            }
+        case "postpone_overdue":
+            withAnimation { _ = vm.postponeOverdueTodos(dayOffset: 0, hour: 18) }
+        case "copy_daily":
+            let md = ReportExporter.dailyMarkdown(events: vm.eventsToday(), todos: vm.todosToday(), focusStats: focusTimer.todayStats, language: settings.language)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(md, forType: .string)
+        case "copy_weekly":
+            let insights = TimeInsightsAnalyzer.weeklySummary(events: vm.visibleCalendarEvents, todos: vm.todos, focusDailyStats: focusTimer.dailyStats, language: settings.language)
+            let md = ReportExporter.weeklyMarkdown(insights: insights, language: settings.language)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(md, forType: .string)
+        case "open_insights":
+            showInsights = true
+        case "toggle_pin":
+            withAnimation { settings.isPinned.toggle() }
+        case "sync_now":
+            vm.refreshAll()
+        case "open_settings":
+            showSettings = true
+        default:
+            break
+        }
     }
 }
 
