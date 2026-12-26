@@ -763,7 +763,7 @@ final class CalendarTodoTests: XCTestCase {
             language: .zh
         )
         XCTAssertTrue(md.contains("ActivityLogger 实际节奏"))
-        XCTAssertTrue(md.contains("墨写 MarkWrite 创作产出"))
+        XCTAssertTrue(md.contains("MarkWrite 创作产出"))
         XCTAssertTrue(md.contains("潮汐邮局"))
         XCTAssertTrue(md.contains("+1280 字"))
 
@@ -783,5 +783,27 @@ final class CalendarTodoTests: XCTestCase {
         XCTAssertEqual(binding?.currentWords, 14)
         XCTAssertEqual(binding?.progress ?? 0, 0.7, accuracy: 0.01)
         XCTAssertEqual(MarkWriteChapterParser.strippingBindingLines(from: notes), "记得润色结尾")
+    }
+
+    @MainActor
+    func testSuiteAppearanceSync() {
+        let suiteName = "calendartodo.appearance.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(userDefaults: defaults, syncLoginItem: false)
+        settings.syncSuiteAppearance = true
+        settings.applyRemoteAppearance("dark")
+        XCTAssertEqual(settings.appearanceMode, .dark)
+        settings.applyRemoteAppearance("light")
+        XCTAssertEqual(settings.appearanceMode, .light)
+        settings.applyRemoteAppearance("system")
+        XCTAssertEqual(settings.appearanceMode, .system)
+        settings.applyRemoteAppearance("invalid")
+        XCTAssertEqual(settings.appearanceMode, .system)
+
+        settings.syncSuiteAppearance = false
+        settings.applyRemoteAppearance("dark")
+        XCTAssertEqual(settings.appearanceMode, .system)
     }
 }

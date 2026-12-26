@@ -97,7 +97,7 @@ struct AddTodoView: View {
 
             HStack(spacing: 6) {
                 Button(action: pickMarkWriteDocument) {
-                    Label("绑定墨写章节…", systemImage: "doc.text.fill")
+                    Label("绑定 MarkWrite 章节…", systemImage: "doc.text.fill")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(.teal)
                         .padding(.horizontal, 9)
@@ -105,7 +105,7 @@ struct AddTodoView: View {
                         .background(Color.teal.opacity(0.11), in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .help("选择一个 Markdown 文稿并关联到此待办，卡片将展示字数进度并支持点击直达墨写")
+                .help("选择一个 Markdown 文稿并关联到此待办，卡片将展示字数进度并支持点击直达 MarkWrite")
 
                 if MarkWriteChapterParser.parse(from: notes, countWords: false) != nil {
                     ForEach([1000, 2000, 3000], id: \.self) { goal in
@@ -224,13 +224,13 @@ struct AddTodoView: View {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText, .plainText]
-        panel.message = "选择要关联的墨写 Markdown 章节"
+        panel.message = "选择要关联的 MarkWrite Markdown 章节"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let stripped = MarkWriteChapterParser.strippingBindingLines(from: notes)
         let existingGoal = MarkWriteChapterParser.parse(from: notes, countWords: false)?.targetWords
         var lines: [String] = []
         if !stripped.isEmpty { lines.append(stripped) }
-        lines.append("墨写: \(url.path)")
+        lines.append("MarkWrite: \(url.path)")
         if let existingGoal { lines.append("目标: \(existingGoal)") }
         notes = lines.joined(separator: "\n")
         if trimmedTitle.isEmpty {

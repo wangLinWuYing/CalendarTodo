@@ -135,7 +135,7 @@ enum ReportExporter {
             }
             if let mw = markWriteSnapshot {
                 lines.append("")
-                lines.append("## 墨写 MarkWrite 创作产出")
+                lines.append("## MarkWrite 创作产出")
                 lines.append("- 当前工作区：\(mw.workspaceName) · \(mw.activeDocumentName)")
                 lines.append("- 今日净增字数（\(mw.today)）：+\(mw.todayWordsDelta) 字（当前文稿共 \(mw.activeDocumentWords) 字）")
             }

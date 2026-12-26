@@ -138,12 +138,20 @@ final class AppSettings: ObservableObject {
         static let worldClockTimeZoneIDs = "settings.worldClockTimeZoneIDs"
         static let windowStyle = "settings.windowStyle"
         static let markWriteExportFolder = "settings.markWriteExportFolder"
+        static let syncSuiteAppearance = "settings.syncSuiteAppearance"
     }
 
     private let defaults: UserDefaults
+    private var isApplyingRemoteAppearance = false
+    private var appearanceObserver: NSObjectProtocol?
 
     @Published var appearanceMode: AppearanceMode {
-        didSet { defaults.set(appearanceMode.rawValue, forKey: Keys.appearance) }
+        didSet {
+            defaults.set(appearanceMode.rawValue, forKey: Keys.appearance)
+            if !isApplyingRemoteAppearance && syncSuiteAppearance {
+                SuiteBridge.postAppearanceChanged(mode: appearanceMode.rawValue)
+            }
+        }
     }
     @Published var panelEdge: PanelEdge {
         didSet { defaults.set(panelEdge.rawValue, forKey: Keys.panelEdge) }
@@ -196,6 +204,9 @@ final class AppSettings: ObservableObject {
     @Published var markWriteExportFolder: String {
         didSet { defaults.set(markWriteExportFolder, forKey: Keys.markWriteExportFolder) }
     }
+    @Published var syncSuiteAppearance: Bool {
+        didSet { defaults.set(syncSuiteAppearance, forKey: Keys.syncSuiteAppearance) }
+    }
     @Published var isPinned: Bool = false
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String = ""
@@ -222,9 +233,38 @@ final class AppSettings: ObservableObject {
             ?? ["America/Los_Angeles", "Europe/London", "Asia/Tokyo"]
         self.windowStyle = WindowPresentationStyle(rawValue: userDefaults.string(forKey: Keys.windowStyle) ?? "") ?? .edgeSidebar
         self.markWriteExportFolder = userDefaults.string(forKey: Keys.markWriteExportFolder) ?? "~/Documents/MarkWrite"
+        self.syncSuiteAppearance = userDefaults.object(forKey: Keys.syncSuiteAppearance) as? Bool ?? true
 
         if syncLoginItem {
             refreshLaunchAtLoginStatus()
+        }
+
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            appearanceObserver = DistributedNotificationCenter.default().addObserver(
+                forName: SuiteBridge.EventName.appearanceChanged,
+                object: nil,
+                queue: .main
+            ) { [weak self] note in
+                guard let self else { return }
+                if let src = note.userInfo?["source"] as? String, src == "CalendarTodo" { return }
+                guard let raw = note.userInfo?["mode"] as? String else { return }
+                self.applyRemoteAppearance(raw)
+            }
+        }
+    }
+
+    func applyRemoteAppearance(_ rawMode: String) {
+        guard syncSuiteAppearance,
+              let mapped = AppearanceMode(rawValue: rawMode),
+              mapped != appearanceMode else { return }
+        isApplyingRemoteAppearance = true
+        appearanceMode = mapped
+        isApplyingRemoteAppearance = false
+    }
+
+    deinit {
+        if let appearanceObserver {
+            DistributedNotificationCenter.default().removeObserver(appearanceObserver)
         }
     }
 

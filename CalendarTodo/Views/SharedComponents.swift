@@ -279,7 +279,7 @@ struct TodoDetailRow: View {
                         .background(Color.teal.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
                     }
                     .buttonStyle(.plain)
-                    .help("在墨写中打开 \(chapter.fileName)")
+                    .help("在 MarkWrite 中打开 \(chapter.fileName)")
                 }
                 if !checklistEntries.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {

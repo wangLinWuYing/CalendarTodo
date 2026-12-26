@@ -188,17 +188,20 @@ struct SettingsView: View {
                         }
                     }
 
-                    settingsGroup("LocalSuite 生态协同") {
+                    settingsGroup("素序 · SuSuite 生态协同") {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 6) {
                                 suiteMemberTile(scheme: "clipstack", name: "ClipStack", symbol: "doc.on.clipboard")
                                 suiteMemberTile(scheme: "calendartodo", name: "CalendarTodo", symbol: "calendar", isSelf: true)
-                                suiteMemberTile(scheme: "markwrite", name: "墨写", symbol: "doc.text")
+                                suiteMemberTile(scheme: "markwrite", name: "MarkWrite", symbol: "doc.text")
                                 suiteMemberTile(scheme: "activitylogger", name: "Activity", symbol: "chart.bar.xaxis")
                             }
 
+                            Toggle("同步素序外观模式（跟随系统 / 浅色 / 深色）", isOn: $settings.syncSuiteAppearance)
+                                .font(.system(size: 11.5))
+
                             VStack(alignment: .leading, spacing: 5) {
-                                Text("墨写周报导出目录")
+                                Text("MarkWrite 周报导出目录")
                                     .font(.system(size: 11))
                                     .foregroundColor(.secondary)
                                 HStack(spacing: 6) {
@@ -219,7 +222,7 @@ struct SettingsView: View {
                                 }
                             }
 
-                            Text("专注番茄钟、会前提醒与周报导出将自动与已安装的 LocalSuite 应用本地协同。")
+                            Text("专注番茄钟、会前提醒与周报导出将自动与已安装的素序应用本地协同。")
                                 .font(.system(size: 10.5))
                                 .foregroundColor(.secondary)
                         }
