@@ -12,11 +12,14 @@ class EdgePanelController {
     private var localMouseMonitor: Any?
     private var globalClickMonitor: Any?
     private var hideObserver: NSObjectProtocol?
+    private var screenObserver: NSObjectProtocol?
     private weak var statusAnchorButton: NSStatusBarButton?
     private var isVisible = false
     private var activeScreen: NSScreen?
     private var activeEdge: PanelEdge = .right
     private var activeStyle: WindowPresentationStyle = .edgeSidebar
+    private var targetVisibleFrame: NSRect?
+    private var animationToken = 0
     private var showWorkItem: DispatchWorkItem?
     private var hideWorkItem: DispatchWorkItem?
     private let vm: AppViewModel
@@ -38,6 +41,13 @@ class EdgePanelController {
             queue: .main
         ) { [weak self] _ in
             self?.hidePanel()
+        }
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.reclampVisiblePanelIfNeeded()
         }
     }
 
@@ -108,15 +118,20 @@ class EdgePanelController {
         created.isOpaque = false
         created.backgroundColor = .clear
         created.hasShadow = true
+        created.isMovable = false
+        created.isMovableByWindowBackground = false
+        created.minSize = NSSize(width: panelWidth, height: 360)
+        created.maxSize = NSSize(width: panelWidth, height: 1200)
         created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
         let root = ContentView()
             .environmentObject(vm)
             .environmentObject(settings)
             .environmentObject(focusTimer)
+            .frame(width: panelWidth)
         let hosting = NSHostingView(rootView: root)
         hosting.sizingOptions = []
-        hosting.frame = created.contentLayoutRect
+        hosting.frame = NSRect(origin: .zero, size: created.contentLayoutRect.size)
         hosting.autoresizingMask = [.width, .height]
         created.contentView = hosting
         panel = created
@@ -178,7 +193,8 @@ class EdgePanelController {
                     cancelHideWorkItem()
                     return
                 }
-                let expanded = panel.frame.insetBy(dx: -30, dy: -30)
+                let hitFrame = targetVisibleFrame ?? panel.frame
+                let expanded = hitFrame.insetBy(dx: -30, dy: -30)
                 if !expanded.contains(mouse) {
                     scheduleHide()
                 } else {
@@ -212,54 +228,100 @@ class EdgePanelController {
     }
 
     private func showPanel(on targetScreen: NSScreen? = nil) {
-        guard !isVisible else { return }
-        guard let screen = targetScreen ?? screenForPanel() else { return }
+        guard let screen = targetScreen ?? activeScreen ?? screenForPanel() else { return }
         let panel = setupPanel()
 
         let edge = settings.panelEdge
         let style = settings.windowStyle
+        let sf = screen.visibleFrame
+        let height = panelHeight(for: screen)
+        let finalFrame: NSRect = style == .menuBarPopover
+            ? popoverFrame(for: screen, height: min(height, 640))
+            : NSRect(
+                x: visibleOriginX(for: screen, edge: edge),
+                y: sf.midY - height / 2,
+                width: panelWidth,
+                height: height
+            )
+
+        if isVisible {
+            activeScreen = screen
+            activeEdge = edge
+            activeStyle = style
+            targetVisibleFrame = finalFrame
+            if abs(panel.frame.origin.x - finalFrame.origin.x) > 1
+                || abs(panel.frame.width - finalFrame.width) > 1
+                || abs(panel.frame.height - finalFrame.height) > 1 {
+                panel.setFrame(finalFrame, display: true)
+            }
+            panel.alphaValue = 1
+            panel.orderFrontRegardless()
+            NSApp.activate(ignoringOtherApps: true)
+            panel.makeKeyAndOrderFront(nil)
+            return
+        }
+
         isVisible = true
         activeScreen = screen
         activeEdge = edge
         activeStyle = style
-
-        let sf = screen.visibleFrame
-        let height = panelHeight(for: screen)
+        targetVisibleFrame = finalFrame
+        animationToken += 1
+        let token = animationToken
 
         if style == .menuBarPopover {
-            let popFrame = popoverFrame(for: screen, height: min(height, 640))
             panel.alphaValue = 0
-            panel.setFrame(NSRect(x: popFrame.origin.x, y: popFrame.origin.y + 8, width: popFrame.width, height: popFrame.height), display: false)
+            panel.setFrame(NSRect(x: finalFrame.origin.x, y: finalFrame.origin.y + 8, width: finalFrame.width, height: finalFrame.height), display: false)
             panel.orderFrontRegardless()
             NSApp.activate(ignoringOtherApps: true)
             panel.makeKeyAndOrderFront(nil)
 
-            NSAnimationContext.runAnimationGroup { ctx in
+            NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.2
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 panel.animator().alphaValue = 1
-                panel.animator().setFrame(popFrame, display: true)
-            }
+                panel.animator().setFrame(finalFrame, display: true)
+            }, completionHandler: { [weak self] in
+                guard let self, self.isVisible, self.animationToken == token else { return }
+                panel.alphaValue = 1
+                panel.setFrame(finalFrame, display: true)
+            })
             return
         }
 
-        let visibleFrame = NSRect(x: visibleOriginX(for: screen, edge: edge),
-                                  y: sf.midY - height / 2,
-                                  width: panelWidth, height: height)
         let startX = hiddenOriginX(for: screen, edge: edge)
 
         panel.alphaValue = 1
-        panel.setFrame(NSRect(x: startX, y: visibleFrame.origin.y,
+        panel.setFrame(NSRect(x: startX, y: finalFrame.origin.y,
                               width: panelWidth, height: height), display: false)
         panel.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
 
-        NSAnimationContext.runAnimationGroup { ctx in
+        NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.28
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            panel.animator().setFrame(visibleFrame, display: true)
+            panel.animator().setFrame(finalFrame, display: true)
+        }, completionHandler: { [weak self] in
+            guard let self, self.isVisible, self.animationToken == token else { return }
+            panel.alphaValue = 1
+            panel.setFrame(finalFrame, display: true)
+        })
+    }
+
+    private func reclampVisiblePanelIfNeeded() {
+        guard isVisible, let panel else { return }
+        guard let screen = activeScreen.flatMap({ s in NSScreen.screens.first(where: { $0.frame == s.frame }) }) ?? screenForPanel() else {
+            return
         }
+        let sf = screen.visibleFrame
+        let height = panelHeight(for: screen)
+        let finalFrame: NSRect = activeStyle == .menuBarPopover
+            ? popoverFrame(for: screen, height: min(height, 640))
+            : NSRect(x: visibleOriginX(for: screen, edge: activeEdge), y: sf.midY - height / 2, width: panelWidth, height: height)
+        activeScreen = screen
+        targetVisibleFrame = finalFrame
+        panel.setFrame(finalFrame, display: true)
     }
 
     private func hidePanel() {
@@ -267,6 +329,9 @@ class EdgePanelController {
         cancelHideWorkItem()
         guard isVisible, let panel else { return }
         isVisible = false
+        targetVisibleFrame = nil
+        animationToken += 1
+        let token = animationToken
         NotificationCenter.default.post(name: .calendarTodoPanelWillHide, object: nil)
 
         if activeStyle == .menuBarPopover {
@@ -275,7 +340,7 @@ class EdgePanelController {
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
                 panel.animator().alphaValue = 0
             }, completionHandler: { [weak self] in
-                guard let self, !self.isVisible else { return }
+                guard let self, !self.isVisible, self.animationToken == token else { return }
                 panel.orderOut(nil)
                 panel.alphaValue = 1
                 self.activeScreen = nil
@@ -301,7 +366,7 @@ class EdgePanelController {
                 panel.animator().alphaValue = 0
             }
         }, completionHandler: { [weak self] in
-            guard let self, !self.isVisible else { return }
+            guard let self, !self.isVisible, self.animationToken == token else { return }
             panel.orderOut(nil)
             panel.alphaValue = 1
             self.activeScreen = nil
@@ -313,6 +378,7 @@ class EdgePanelController {
         if let l = localMouseMonitor { NSEvent.removeMonitor(l) }
         if let c = globalClickMonitor { NSEvent.removeMonitor(c) }
         if let hideObserver { NotificationCenter.default.removeObserver(hideObserver) }
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         showWorkItem?.cancel()
         hideWorkItem?.cancel()
     }
@@ -329,9 +395,12 @@ class EdgePanelController {
     }
 
     private func visibleOriginX(for screen: NSScreen, edge: PanelEdge) -> CGFloat {
+        let sf = screen.visibleFrame
         switch edge {
-        case .right: return screen.frame.maxX - panelWidth - 12
-        case .left: return screen.frame.minX + 12
+        case .right:
+            return max(sf.minX + 12, sf.maxX - panelWidth - 12)
+        case .left:
+            return min(sf.minX + 12, sf.maxX - panelWidth - 12)
         }
     }
 

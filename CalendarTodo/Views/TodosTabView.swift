@@ -33,23 +33,25 @@ struct TodosTab: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 10) {
-                HStack(spacing: 8) {
+                HStack(spacing: 5) {
                     ForEach(["全部", "待完成", "已完成", "逾期"].indices, id: \.self) { i in
                         Button(action: { withAnimation { filter = i } }) {
                             Text(["全部", "待完成", "已完成", "逾期"][i])
                                 .font(.system(size: 12, weight: filter == i ? .semibold : .regular))
                                 .foregroundColor(filter == i ? .accentColor : .secondary)
-                                .padding(.vertical, 6).padding(.horizontal, 10)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.vertical, 6).padding(.horizontal, 8)
                                 .background(filter == i ? Color.accentColor.opacity(0.12) : Color.clear,
                                             in: Capsule())
                         }.buttonStyle(.plain)
                     }
-                    Spacer()
+                    Spacer(minLength: 4)
                     Button(action: importFromClipboard) {
                         Image(systemName: "doc.on.clipboard")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(.secondary)
-                            .frame(width: 32, height: 32)
+                            .frame(width: 30, height: 30)
                             .background(Color.primary.opacity(0.07), in: Circle())
                     }
                     .buttonStyle(.plain)
@@ -59,7 +61,7 @@ struct TodosTab: View {
                     Button(action: { showAdd = true }) {
                         Image(systemName: "plus").font(.system(size: 13, weight: .semibold))
                             .foregroundColor(.accentColor)
-                            .frame(width: 32, height: 32)
+                            .frame(width: 30, height: 30)
                             .background(Color.accentColor.opacity(0.1), in: Circle())
                     }.buttonStyle(.plain).contentShape(Circle())
                 }

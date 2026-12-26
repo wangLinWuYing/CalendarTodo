@@ -83,6 +83,7 @@ struct ContentView: View {
             RoundedRectangle(cornerRadius: 24)
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         )
+        .clipShape(RoundedRectangle(cornerRadius: 24))
         .tint(Color(red: 0.875, green: 0.420, blue: 0.153))
         .preferredColorScheme(settings.appearanceMode.colorScheme)
         .simultaneousGesture(
@@ -390,14 +391,15 @@ struct HeaderBar: View {
     }
 
     var body: some View {
-        HStack {
+        HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(greeting).font(.system(size: 22, weight: .bold))
+                Text(greeting).font(.system(size: 22, weight: .bold)).lineLimit(1)
                 Text(vm.dayTick, format: .dateTime.locale(settings.language.locale).month().day().weekday())
-                    .font(.system(size: 13, weight: .medium)).foregroundColor(.secondary)
+                    .font(.system(size: 13, weight: .medium)).foregroundColor(.secondary).lineLimit(1)
                 CalendarStatusLine()
             }
-            Spacer()
+            .frame(minWidth: 0, alignment: .leading)
+            Spacer(minLength: 4)
             HStack(spacing: 5) {
                 Button(action: { showInsights = true }) {
                     Image(systemName: "chart.bar.fill")
@@ -487,6 +489,8 @@ struct CalendarStatusLine: View {
             .font(.system(size: 12, weight: .medium))
             .foregroundColor(color.opacity(0.85))
             .lineLimit(1)
+            .truncationMode(.tail)
+            .minimumScaleFactor(0.85)
     }
 }
 
