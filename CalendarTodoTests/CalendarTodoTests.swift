@@ -770,5 +770,18 @@ final class CalendarTodoTests: XCTestCase {
         let openURL = SuiteBridge.markWriteOpenURL(for: URL(fileURLWithPath: "/tmp/周报.md"))
         XCTAssertEqual(openURL?.scheme, "markwrite")
         XCTAssertEqual(openURL?.host, "open")
+
+        // 绑定墨写章节 + 实时字数统计与进度条
+        let tmpMd = FileManager.default.temporaryDirectory.appendingPathComponent("ct-chapter-\(UUID().uuidString).md")
+        defer { try? FileManager.default.removeItem(at: tmpMd) }
+        try "# 第一章\n\n海风吹过邮局石阶，hello world 123。".write(to: tmpMd, atomically: true, encoding: .utf8)
+        let notes = "记得润色结尾\n墨写: \(tmpMd.path)\n目标: 20"
+        let binding = MarkWriteChapterParser.parse(from: notes)
+        XCTAssertEqual(binding?.fileURL.path, tmpMd.path)
+        XCTAssertEqual(binding?.targetWords, 20)
+        // 11 CJK chars (第一章海风吹过邮局石阶) + 3 words (hello, world, 123) = 14
+        XCTAssertEqual(binding?.currentWords, 14)
+        XCTAssertEqual(binding?.progress ?? 0, 0.7, accuracy: 0.01)
+        XCTAssertEqual(MarkWriteChapterParser.strippingBindingLines(from: notes), "记得润色结尾")
     }
 }

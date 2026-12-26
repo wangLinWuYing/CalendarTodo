@@ -211,8 +211,13 @@ struct TodoDetailRow: View {
         NoteChecklistParser.parse(item.notes)
     }
 
+    private var chapterBinding: MarkWriteChapterBinding? {
+        MarkWriteChapterParser.parse(from: item.notes)
+    }
+
     private var notePreview: String {
-        NoteChecklistParser.plainNotes(excludingChecklistFrom: item.notes)
+        let stripped = MarkWriteChapterParser.strippingBindingLines(from: item.notes)
+        return NoteChecklistParser.plainNotes(excludingChecklistFrom: stripped)
     }
 
     var body: some View {
@@ -232,6 +237,49 @@ struct TodoDetailRow: View {
                     .lineLimit(3)
                 if !notePreview.isEmpty {
                     Text(notePreview).font(.system(size: 13)).foregroundColor(.secondary).lineLimit(3)
+                }
+                if let chapter = chapterBinding {
+                    Button(action: { SuiteBridge.openInMarkWrite(chapter.fileURL) }) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "doc.text.fill")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor(.teal)
+                                Text(chapter.fileName)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(.primary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                if let current = chapter.currentWords {
+                                    if let goal = chapter.targetWords {
+                                        Text("\(current) / \(goal) 字")
+                                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                            .foregroundColor(current >= goal ? .green : .teal)
+                                    } else {
+                                        Text("\(current) 字")
+                                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                            .foregroundColor(.teal)
+                                    }
+                                }
+                            }
+                            if let progress = chapter.progress {
+                                GeometryReader { geo in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(Color.teal.opacity(0.16))
+                                        Capsule()
+                                            .fill(progress >= 1.0 ? Color.green : Color.teal)
+                                            .frame(width: max(4, geo.size.width * progress))
+                                    }
+                                }
+                                .frame(height: 4)
+                            }
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .background(Color.teal.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+                    }
+                    .buttonStyle(.plain)
+                    .help("在墨写中打开 \(chapter.fileName)")
                 }
                 if !checklistEntries.isEmpty {
                     VStack(alignment: .leading, spacing: 3) {

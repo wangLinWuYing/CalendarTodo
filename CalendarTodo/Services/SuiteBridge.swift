@@ -54,6 +54,130 @@ struct MarkWriteBridgeSnapshot: Codable, Equatable {
     let writingMinutes: Int
 }
 
+struct MarkWriteChapterBinding: Equatable {
+    let fileURL: URL
+    let targetWords: Int?
+    let currentWords: Int?
+
+    var fileName: String { fileURL.lastPathComponent }
+
+    var progress: Double? {
+        guard let target = targetWords, target > 0, let current = currentWords else { return nil }
+        return min(1.0, Double(max(0, current)) / Double(target))
+    }
+}
+
+enum MarkWriteChapterParser {
+    static func parse(from notes: String, countWords: Bool = true) -> MarkWriteChapterBinding? {
+        guard !notes.isEmpty else { return nil }
+        var detectedPath: String?
+        var targetWords: Int?
+
+        for rawLine in notes.components(separatedBy: .newlines) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty else { continue }
+
+            if detectedPath == nil {
+                if let range = line.range(of: "markwrite://open?", options: .caseInsensitive) {
+                    let candidate = String(line[range.lowerBound...])
+                        .components(separatedBy: .whitespaces).first ?? ""
+                    if let url = URL(string: candidate),
+                       let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                       let pathVal = comps.queryItems?.first(where: { $0.name.lowercased() == "path" })?.value,
+                       !pathVal.isEmpty {
+                        detectedPath = (pathVal as NSString).expandingTildeInPath
+                    }
+                } else {
+                    for prefix in ["墨写:", "墨写：", "markwrite:", "MarkWrite:"] {
+                        if line.hasPrefix(prefix) {
+                            let rest = line.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+                            if !rest.isEmpty {
+                                detectedPath = (rest as NSString).expandingTildeInPath
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+
+            if targetWords == nil {
+                targetWords = extractGoalWords(from: line)
+            }
+        }
+
+        guard let path = detectedPath else { return nil }
+        let fileURL = URL(fileURLWithPath: path)
+        let words = countWords ? wordCount(at: fileURL) : nil
+        return MarkWriteChapterBinding(fileURL: fileURL, targetWords: targetWords, currentWords: words)
+    }
+
+    static func strippingBindingLines(from notes: String) -> String {
+        notes
+            .components(separatedBy: .newlines)
+            .filter { raw in
+                let line = raw.trimmingCharacters(in: .whitespaces)
+                let lower = line.lowercased()
+                if lower.hasPrefix("markwrite://open?") { return false }
+                if lower.hasPrefix("markwrite:") || line.hasPrefix("墨写:") || line.hasPrefix("墨写：") { return false }
+                if lower.hasPrefix("goal:") || line.hasPrefix("目标:") || line.hasPrefix("目标：") { return false }
+                return true
+            }
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func extractGoalWords(from line: String) -> Int? {
+        let lower = line.lowercased()
+        for prefix in ["目标:", "目标：", "goal:"] {
+            if lower.hasPrefix(prefix) {
+                let digits = line.dropFirst(prefix.count).filter(\.isNumber)
+                if let n = Int(digits), n > 0 { return n }
+            }
+        }
+        if let regex = try? NSRegularExpression(pattern: #"#(\d{2,6})字"#),
+           let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+           let r = Range(match.range(at: 1), in: line),
+           let n = Int(line[r]), n > 0 {
+            return n
+        }
+        return nil
+    }
+
+    static func wordCount(at url: URL) -> Int? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attrs[.size] as? NSNumber,
+              size.intValue <= 2_000_000,
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            return nil
+        }
+        return countWords(in: text)
+    }
+
+    static func countWords(in text: String) -> Int {
+        var cjk = 0
+        var latinWords = 0
+        var inWord = false
+        for scalar in text.unicodeScalars {
+            let v = scalar.value
+            let isCJK = (0x4E00...0x9FFF).contains(v)
+                || (0x3400...0x4DBF).contains(v)
+                || (0xF900...0xFAFF).contains(v)
+            if isCJK {
+                cjk += 1
+                inWord = false
+            } else if CharacterSet.alphanumerics.contains(scalar) {
+                if !inWord {
+                    latinWords += 1
+                    inWord = true
+                }
+            } else {
+                inWord = false
+            }
+        }
+        return cjk + latinWords
+    }
+}
+
 enum SuiteBridge {
     enum EventName {
         static let focusStarted = Notification.Name("com.wanglinwuying.suite.focus.started")

@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
 
 struct AddTodoView: View {
     @EnvironmentObject var vm: AppViewModel
@@ -93,6 +95,34 @@ struct AddTodoView: View {
             }
             .frame(height: 84)
 
+            HStack(spacing: 6) {
+                Button(action: pickMarkWriteDocument) {
+                    Label("绑定墨写章节…", systemImage: "doc.text.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(.teal)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.teal.opacity(0.11), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("选择一个 Markdown 文稿并关联到此待办，卡片将展示字数进度并支持点击直达墨写")
+
+                if MarkWriteChapterParser.parse(from: notes, countWords: false) != nil {
+                    ForEach([1000, 2000, 3000], id: \.self) { goal in
+                        Button("\(goal)字") {
+                            applyGoalWords(goal)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(Color.primary.opacity(0.06), in: Capsule())
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+
             DatePicker("日期", selection: $date, displayedComponents: [.date, .hourAndMinute])
                 .font(.system(size: 13)).labelsHidden()
 
@@ -186,6 +216,38 @@ struct AddTodoView: View {
         if let d = draft.date { date = d }
         if let p = draft.priority { priority = p }
         if let r = draft.recurrence { recurrence = r }
+    }
+
+    private func pickMarkWriteDocument() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText, .plainText]
+        panel.message = "选择要关联的墨写 Markdown 章节"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let stripped = MarkWriteChapterParser.strippingBindingLines(from: notes)
+        let existingGoal = MarkWriteChapterParser.parse(from: notes, countWords: false)?.targetWords
+        var lines: [String] = []
+        if !stripped.isEmpty { lines.append(stripped) }
+        lines.append("墨写: \(url.path)")
+        if let existingGoal { lines.append("目标: \(existingGoal)") }
+        notes = lines.joined(separator: "\n")
+        if trimmedTitle.isEmpty {
+            title = "写作：\(url.deletingPathExtension().lastPathComponent)"
+        }
+    }
+
+    private func applyGoalWords(_ goal: Int) {
+        let lines = notes
+            .components(separatedBy: .newlines)
+            .filter { raw in
+                let t = raw.trimmingCharacters(in: .whitespaces).lowercased()
+                return !t.hasPrefix("goal:") && !raw.trimmingCharacters(in: .whitespaces).hasPrefix("目标:") && !raw.trimmingCharacters(in: .whitespaces).hasPrefix("目标：")
+            }
+        var updated = lines.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        updated.append("目标: \(goal)")
+        notes = updated.joined(separator: "\n")
     }
 
     private func submit() {
