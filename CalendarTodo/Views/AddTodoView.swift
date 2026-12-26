@@ -57,18 +57,19 @@ struct AddTodoView: View {
             }
             .frame(height: 82)
 
-            if parsedPreview.hasMetadata {
+            let preview = parsedPreview
+            if preview.hasMetadata {
                 HStack(spacing: 6) {
                     Image(systemName: "wand.and.stars")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(.accentColor)
-                    Text(parsedSummary(parsedPreview))
+                    Text(parsedSummary(preview))
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                     Spacer()
                     Button("应用") {
-                        applyParsed(parsedPreview)
+                        applyParsed(preview)
                     }
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .semibold))
@@ -198,9 +199,7 @@ struct AddTodoView: View {
     private func parsedSummary(_ draft: ParsedTodoDraft) -> String {
         var parts: [String] = []
         if let d = draft.date {
-            let f = DateFormatter()
-            f.dateFormat = "M/d HH:mm"
-            parts.append(f.string(from: d))
+            parts.append(CachedFormatters.monthDayTime(d))
         }
         if let p = draft.priority, p != .none {
             parts.append("\(p.label)优")

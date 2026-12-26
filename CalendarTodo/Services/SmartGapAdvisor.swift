@@ -22,15 +22,18 @@ enum SmartGapAdvisor {
         workdayEndHour: Int = 22,
         calendar: Calendar = .current
     ) -> GapRecommendation? {
-        let incompleteTodos = todos
-            .filter { !$0.isCompleted }
-            .sorted { a, b in
-                if a.priority.rawValue != b.priority.rawValue {
-                    return a.priority.rawValue > b.priority.rawValue
+        var bestTodo: TodoItem?
+        for item in todos where !item.isCompleted {
+            if let cur = bestTodo {
+                if item.priority.rawValue > cur.priority.rawValue ||
+                    (item.priority.rawValue == cur.priority.rawValue && item.date < cur.date) {
+                    bestTodo = item
                 }
-                return a.date < b.date
+            } else {
+                bestTodo = item
             }
-        guard let topTodo = incompleteTodos.first else { return nil }
+        }
+        guard let topTodo = bestTodo else { return nil }
 
         let todayStart = calendar.startOfDay(for: now)
         guard let workdayEnd = calendar.date(bySettingHour: workdayEndHour, minute: 0, second: 0, of: todayStart),
@@ -38,7 +41,7 @@ enum SmartGapAdvisor {
             return nil
         }
 
-        let startCursor = roundUpToQuarterHour(now, calendar: calendar)
+        let startCursor = roundUpToQuarterHour(now)
         let timedBusy = events
             .filter { !$0.isAllDay && $0.endDate > startCursor && $0.startDate < workdayEnd }
             .sorted { $0.startDate < $1.startDate }
@@ -55,7 +58,7 @@ enum SmartGapAdvisor {
                 }
             }
             if event.endDate > cursor {
-                cursor = roundUpToQuarterHour(event.endDate, calendar: calendar)
+                cursor = roundUpToQuarterHour(event.endDate)
             }
         }
 
@@ -70,20 +73,10 @@ enum SmartGapAdvisor {
         return GapRecommendation(gap: gap, todo: topTodo, suggestedMinutes: suggested)
     }
 
-    private static func roundUpToQuarterHour(_ date: Date, calendar: Calendar) -> Date {
-        let comps = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        let minute = comps.minute ?? 0
-        let second = comps.second ?? 0
-        let remainder = minute % 15
-        let addMinutes = (remainder == 0 && second == 0) ? 0 : (15 - remainder)
-        var clean = DateComponents()
-        clean.year = comps.year
-        clean.month = comps.month
-        clean.day = comps.day
-        clean.hour = comps.hour
-        clean.minute = minute
-        clean.second = 0
-        let floored = calendar.date(from: clean) ?? date
-        return calendar.date(byAdding: .minute, value: addMinutes, to: floored) ?? date
+    private static func roundUpToQuarterHour(_ date: Date) -> Date {
+        let secs = date.timeIntervalSince1970
+        let quantum: Double = 900.0
+        let rounded = ceil(secs / quantum) * quantum
+        return Date(timeIntervalSince1970: rounded)
     }
 }

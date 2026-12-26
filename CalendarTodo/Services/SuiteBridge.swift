@@ -97,19 +97,23 @@ struct MarkWriteChapterBinding: Equatable {
 }
 
 enum MarkWriteChapterParser {
+    private static let goalWordsRegex = try! NSRegularExpression(pattern: #"#(\d{2,6})字"#)
+    private static let wordCountLock = NSLock()
+    private static var wordCountCache: [String: (mtime: TimeInterval, size: Int, words: Int)] = [:]
+
     static func parse(from notes: String, countWords: Bool = true) -> MarkWriteChapterBinding? {
         guard !notes.isEmpty else { return nil }
         var detectedPath: String?
         var targetWords: Int?
 
-        for rawLine in notes.components(separatedBy: .newlines) {
+        for rawLine in notes.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty else { continue }
 
             if detectedPath == nil {
                 if let range = line.range(of: "markwrite://open?", options: .caseInsensitive) {
                     let candidate = String(line[range.lowerBound...])
-                        .components(separatedBy: .whitespaces).first ?? ""
+                        .split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""
                     if let url = URL(string: candidate),
                        let comps = URLComponents(url: url, resolvingAgainstBaseURL: false),
                        let pathVal = comps.queryItems?.first(where: { $0.name.lowercased() == "path" })?.value,
@@ -163,8 +167,8 @@ enum MarkWriteChapterParser {
                 if let n = Int(digits), n > 0 { return n }
             }
         }
-        if let regex = try? NSRegularExpression(pattern: #"#(\d{2,6})字"#),
-           let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+        if line.contains("#"),
+           let match = goalWordsRegex.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)),
            let r = Range(match.range(at: 1), in: line),
            let n = Int(line[r]), n > 0 {
             return n
@@ -173,13 +177,32 @@ enum MarkWriteChapterParser {
     }
 
     static func wordCount(at url: URL) -> Int? {
-        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
-              let size = attrs[.size] as? NSNumber,
-              size.intValue <= 2_000_000,
-              let text = try? String(contentsOf: url, encoding: .utf8) else {
+        let path = url.path
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: path),
+              let sizeNum = attrs[.size] as? NSNumber else {
             return nil
         }
-        return countWords(in: text)
+        let size = sizeNum.intValue
+        guard size <= 2_000_000 else { return nil }
+        let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+
+        wordCountLock.lock()
+        if let cached = wordCountCache[path], cached.mtime == mtime, cached.size == size {
+            wordCountLock.unlock()
+            return cached.words
+        }
+        wordCountLock.unlock()
+
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        let words = countWords(in: text)
+
+        wordCountLock.lock()
+        if wordCountCache.count > 128 {
+            wordCountCache.removeAll(keepingCapacity: true)
+        }
+        wordCountCache[path] = (mtime, size, words)
+        wordCountLock.unlock()
+        return words
     }
 
     static func countWords(in text: String) -> Int {
@@ -188,13 +211,25 @@ enum MarkWriteChapterParser {
         var inWord = false
         for scalar in text.unicodeScalars {
             let v = scalar.value
-            let isCJK = (0x4E00...0x9FFF).contains(v)
-                || (0x3400...0x4DBF).contains(v)
-                || (0xF900...0xFAFF).contains(v)
-            if isCJK {
+            if v < 0x80 {
+                // Fast ASCII path (no CharacterSet ObjC bridging).
+                let isAlnum = (v >= 0x30 && v <= 0x39)
+                    || (v >= 0x41 && v <= 0x5A)
+                    || (v >= 0x61 && v <= 0x7A)
+                if isAlnum {
+                    if !inWord {
+                        latinWords += 1
+                        inWord = true
+                    }
+                } else {
+                    inWord = false
+                }
+            } else if (v >= 0x4E00 && v <= 0x9FFF)
+                        || (v >= 0x3400 && v <= 0x4DBF)
+                        || (v >= 0xF900 && v <= 0xFAFF) {
                 cjk += 1
                 inWord = false
-            } else if CharacterSet.alphanumerics.contains(scalar) {
+            } else if scalar.properties.isAlphabetic || scalar.properties.numericType != nil {
                 if !inWord {
                     latinWords += 1
                     inWord = true

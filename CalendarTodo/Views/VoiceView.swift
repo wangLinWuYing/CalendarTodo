@@ -186,9 +186,10 @@ struct QuickVoiceTodoPanel: View {
 
             transcriptBox
 
-            if parsedDraft.hasMetadata {
+            let parsed = parsedDraft
+            if parsed.hasMetadata {
                 HStack(spacing: 6) {
-                    if let d = parsedDraft.date {
+                    if let d = parsed.date {
                         Label(formatParsedDate(d), systemImage: "clock")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(.accentColor)
@@ -196,7 +197,7 @@ struct QuickVoiceTodoPanel: View {
                             .padding(.vertical, 4)
                             .background(Color.accentColor.opacity(0.1), in: Capsule())
                     }
-                    if let p = parsedDraft.priority, p != .none {
+                    if let p = parsed.priority, p != .none {
                         Label("\(p.label)优先级", systemImage: p.icon)
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(p.color)
@@ -204,7 +205,7 @@ struct QuickVoiceTodoPanel: View {
                             .padding(.vertical, 4)
                             .background(p.color.opacity(0.1), in: Capsule())
                     }
-                    if let r = parsedDraft.recurrence, r != .none {
+                    if let r = parsed.recurrence, r != .none {
                         Label(r.label(), systemImage: "arrow.2.squarepath")
                             .font(.system(size: 11, weight: .medium))
                             .foregroundColor(.teal)
@@ -272,9 +273,7 @@ struct QuickVoiceTodoPanel: View {
     }
 
     private func formatParsedDate(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "M/d HH:mm"
-        return f.string(from: date)
+        CachedFormatters.monthDayTime(date)
     }
 
     private var transcriptBox: some View {

@@ -12,6 +12,9 @@ struct InsightsView: View {
     @State private var exportedMarkWrite = false
     @State private var exportedDailyNote = false
     @State private var exportError = ""
+    @State private var cachedInsights: WeeklyInsights?
+    @State private var loadedActivitySnapshot: ActivityLoggerBridgeSnapshot?
+    @State private var loadedMarkWriteSnapshot: MarkWriteBridgeSnapshot?
 
     private static let amberPersimmon = Color(red: 0.875, green: 0.420, blue: 0.153)
     private static let pineJade = Color(red: 0.118, green: 0.549, blue: 0.463)
@@ -20,8 +23,8 @@ struct InsightsView: View {
 
     private var lang: AppLanguage { settings.language }
 
-    private var insights: WeeklyInsights {
-        TimeInsightsAnalyzer.weeklySummary(
+    private var currentInsights: WeeklyInsights {
+        cachedInsights ?? TimeInsightsAnalyzer.weeklySummary(
             events: vm.visibleCalendarEvents,
             todos: vm.todos,
             focusDailyStats: focusTimer.dailyStats,
@@ -30,18 +33,20 @@ struct InsightsView: View {
     }
 
     private var activitySnapshot: ActivityLoggerBridgeSnapshot? {
-        previewActivitySnapshot ?? SuiteBridge.loadActivityLoggerSnapshot()
+        previewActivitySnapshot ?? loadedActivitySnapshot
     }
 
     private var markWriteSnapshot: MarkWriteBridgeSnapshot? {
-        SuiteBridge.loadMarkWriteSnapshot()
+        loadedMarkWriteSnapshot
     }
 
-    private var maxMinutes: Int {
-        max(60, insights.days.map { $0.meetingMinutes + $0.focusMinutes }.max() ?? 60)
+    private var refreshKey: String {
+        "\(vm.calendarEvents.count)-\(vm.todos.count)-\(focusTimer.dailyStats.count)-\(lang.rawValue)-\(settings.hiddenCalendarIDs.count)"
     }
 
     var body: some View {
+        let insights = currentInsights
+        let maxMinutes = max(60, insights.days.map { $0.meetingMinutes + $0.focusMinutes }.max() ?? 60)
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -267,6 +272,19 @@ struct InsightsView: View {
         }
         .padding(18)
         .frame(width: 356)
+        .task(id: refreshKey) {
+            cachedInsights = TimeInsightsAnalyzer.weeklySummary(
+                events: vm.visibleCalendarEvents,
+                todos: vm.todos,
+                focusDailyStats: focusTimer.dailyStats,
+                language: lang
+            )
+            let (act, mw) = await Task.detached(priority: .utility) {
+                (SuiteBridge.loadActivityLoggerSnapshot(), SuiteBridge.loadMarkWriteSnapshot())
+            }.value
+            loadedActivitySnapshot = act
+            loadedMarkWriteSnapshot = mw
+        }
     }
 
     private func kpiCard(title: String, value: String, color: Color, icon: String) -> some View {
@@ -296,7 +314,7 @@ struct InsightsView: View {
 
     private func copyWeeklyMarkdown() {
         let md = ReportExporter.weeklyMarkdown(
-            insights: insights,
+            insights: currentInsights,
             activitySnapshot: activitySnapshot,
             markWriteSnapshot: markWriteSnapshot,
             language: lang
@@ -320,9 +338,7 @@ struct InsightsView: View {
             markWriteSnapshot: markWriteSnapshot,
             language: lang
         )
-        let df = DateFormatter()
-        df.dateFormat = "yyyy-MM-dd"
-        let name = "\(df.string(from: Date()))-今日手记.md"
+        let name = "\(CachedFormatters.dayKey(Date()))-今日手记.md"
         do {
             let savedURL = try SuiteBridge.exportMarkdown(content: md, fileName: name, toFolder: settings.markWriteExportFolder)
             SuiteBridge.openInMarkWrite(savedURL)
@@ -338,14 +354,12 @@ struct InsightsView: View {
     private func exportToMarkWrite() {
         exportError = ""
         let md = ReportExporter.weeklyMarkdown(
-            insights: insights,
+            insights: currentInsights,
             activitySnapshot: activitySnapshot,
             markWriteSnapshot: markWriteSnapshot,
             language: lang
         )
-        let df = DateFormatter()
-        df.dateFormat = "yyyy-MM-dd"
-        let name = "CalendarTodo-周报-\(df.string(from: Date())).md"
+        let name = "CalendarTodo-周报-\(CachedFormatters.dayKey(Date())).md"
         do {
             let savedURL = try SuiteBridge.exportMarkdown(content: md, fileName: name, toFolder: settings.markWriteExportFolder)
             SuiteBridge.openInMarkWrite(savedURL)

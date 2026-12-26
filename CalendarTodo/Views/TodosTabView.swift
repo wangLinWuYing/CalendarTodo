@@ -101,7 +101,7 @@ struct TodosTab: View {
             Divider().opacity(0.12)
 
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 10) {
+                LazyVStack(spacing: 10) {
                     TodoStatsStrip()
                     TipStrip(icon: "hand.tap", text: "双击待办可编辑，悬停可快速完成、修改或删除")
                     if items.isEmpty {
@@ -172,15 +172,12 @@ struct TodosTab: View {
 struct TodoStatsStrip: View {
     @EnvironmentObject var vm: AppViewModel
 
-    private var pending: Int { vm.todosPending().count }
-    private var completed: Int { vm.todosCompleted().count }
-    private var overdue: Int { vm.todosOverdue().count }
-
     var body: some View {
+        let counts = vm.todoCounts
         HStack(spacing: 6) {
-            StatPill(title: "待完成", value: pending, color: .blue)
-            StatPill(title: "已完成", value: completed, color: .green)
-            StatPill(title: "逾期", value: overdue, color: .red)
+            StatPill(title: "待完成", value: counts.pending, color: .blue)
+            StatPill(title: "已完成", value: counts.completed, color: .green)
+            StatPill(title: "逾期", value: counts.overdue, color: .red)
         }
     }
 }

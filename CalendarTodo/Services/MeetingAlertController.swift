@@ -16,11 +16,12 @@ enum MeetingAlertEvaluator {
             .filter { event in
                 guard !event.isAllDay else { return false }
                 guard !alertedIDs.contains(event.id) else { return false }
+                let untilStart = event.startDate.timeIntervalSince(now)
+                guard untilStart <= lead && untilStart >= -60 && event.endDate > now else { return false }
                 if onlyWithMeetingLink && MeetingLinkExtractor.extract(from: event, customDomains: customDomains) == nil {
                     return false
                 }
-                let untilStart = event.startDate.timeIntervalSince(now)
-                return untilStart <= lead && untilStart >= -60 && event.endDate > now
+                return true
             }
             .sorted { $0.startDate < $1.startDate }
             .first

@@ -343,9 +343,7 @@ struct ContentView: View {
                 markWriteSnapshot: SuiteBridge.loadMarkWriteSnapshot(),
                 language: settings.language
             )
-            let df = DateFormatter()
-            df.dateFormat = "yyyy-MM-dd"
-            if let savedURL = try? SuiteBridge.exportMarkdown(content: md, fileName: "CalendarTodo-周报-\(df.string(from: Date())).md", toFolder: settings.markWriteExportFolder) {
+            if let savedURL = try? SuiteBridge.exportMarkdown(content: md, fileName: "CalendarTodo-周报-\(CachedFormatters.dayKey(Date())).md", toFolder: settings.markWriteExportFolder) {
                 SuiteBridge.openInMarkWrite(savedURL)
             }
         case "new_event":
@@ -468,9 +466,7 @@ struct CalendarStatusLine: View {
             return vm.remindersAccess.message(subject: "提醒事项")
         }
         if let last = vm.lastCalendarRefresh {
-            let f = DateFormatter()
-            f.dateFormat = "HH:mm"
-            return "日历/待办 \(f.string(from: last)) 更新"
+            return "日历/待办 \(CachedFormatters.hhmm(last)) 更新"
         }
         return vm.calendarAccess.message
     }
@@ -558,9 +554,7 @@ struct FocusTimerBanner: View {
 
                     Spacer()
 
-                    Text(focusTimer.formattedRemaining)
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundColor(accent)
+                    FocusTimerCountdownText(tickState: focusTimer.tickState, accent: accent)
 
                     if focusTimer.didCompleteSession && focusTimer.phase == .focus {
                         Button("休5分") {
@@ -624,20 +618,50 @@ struct FocusTimerBanner: View {
                     .help("停止计时")
                 }
 
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.primary.opacity(0.08))
-                        Capsule()
-                            .fill(accent)
-                            .frame(width: geo.size.width * focusTimer.progress)
-                            .animation(.linear(duration: 0.4), value: focusTimer.progress)
-                    }
-                }
-                .frame(height: 3)
+                FocusTimerProgressBar(
+                    tickState: focusTimer.tickState,
+                    totalSeconds: focusTimer.totalSeconds,
+                    accent: accent
+                )
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
             .background(accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
         }
+    }
+}
+
+private struct FocusTimerCountdownText: View {
+    @ObservedObject var tickState: FocusTimerManager.TickState
+    let accent: Color
+
+    var body: some View {
+        let minutes = tickState.remainingSeconds / 60
+        let seconds = tickState.remainingSeconds % 60
+        Text(String(format: "%02d:%02d", minutes, seconds))
+            .font(.system(size: 13, weight: .bold, design: .monospaced))
+            .foregroundColor(accent)
+    }
+}
+
+private struct FocusTimerProgressBar: View {
+    @ObservedObject var tickState: FocusTimerManager.TickState
+    let totalSeconds: Int
+    let accent: Color
+
+    var body: some View {
+        let progress = totalSeconds > 0
+            ? min(max(Double(totalSeconds - tickState.remainingSeconds) / Double(totalSeconds), 0), 1)
+            : 0
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.08))
+                Capsule()
+                    .fill(accent)
+                    .frame(width: geo.size.width * progress)
+                    .animation(.linear(duration: 0.4), value: progress)
+            }
+        }
+        .frame(height: 3)
     }
 }

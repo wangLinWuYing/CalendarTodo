@@ -67,8 +67,8 @@ struct MiniCalendarView: View {
                     let isSelected = selectedDate.map { calendar.isDate(date, inSameDayAs: $0) } ?? false
                     let isToday = calendar.isDateInToday(date)
                     let inMonth = calendar.isDate(date, equalTo: displayMonth, toGranularity: .month)
-                    let hasEvents = !vm.events(on: date).isEmpty
-                    let hasTodos = !vm.todos(on: date).isEmpty
+                    let hasEvents = vm.hasEvents(on: date)
+                    let hasTodos = vm.hasTodos(on: date)
 
                     Button(action: {
                         withAnimation(.easeInOut(duration: 0.15)) {
@@ -114,9 +114,7 @@ struct MiniCalendarView: View {
     }
 
     private var monthTitle: String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy年 M月"
-        return f.string(from: displayMonth)
+        CachedFormatters.yearMonthZH(displayMonth)
     }
 
     private func prevMonth() {

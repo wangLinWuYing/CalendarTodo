@@ -6,6 +6,9 @@ struct MeetingLink: Equatable {
 }
 
 enum MeetingLinkExtractor {
+    private static let linkDetectorLock = NSLock()
+    private static let linkDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
     private static let providers: [(hostFragment: String, name: String)] = [
         ("meeting.tencent.com", "腾讯会议"),
         ("voovmeeting.com", "VooV"),
@@ -28,13 +31,24 @@ enum MeetingLinkExtractor {
         if let url, let matched = match(url: url, customDomains: customDomains) {
             return matched
         }
-        let combined = [location, notes].filter { !$0.isEmpty }.joined(separator: "\n")
-        guard !combined.isEmpty,
-              let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
-            return nil
+        let hasLocDot = location.utf8.contains(0x2E) // '.'
+        let hasNotesDot = notes.utf8.contains(0x2E)
+        guard hasLocDot || hasNotesDot else { return nil }
+
+        let combined: String
+        if hasLocDot && hasNotesDot {
+            combined = "\(location)\n\(notes)"
+        } else {
+            combined = hasLocDot ? location : notes
         }
-        let range = NSRange(combined.startIndex..<combined.endIndex, in: combined)
-        for result in detector.matches(in: combined, options: [], range: range) {
+        guard let detector = linkDetector else { return nil }
+
+        let nsRange = NSRange(location: 0, length: (combined as NSString).length)
+        linkDetectorLock.lock()
+        let matches = detector.matches(in: combined, options: [], range: nsRange)
+        linkDetectorLock.unlock()
+
+        for result in matches {
             if let candidate = result.url, let matched = match(url: candidate, customDomains: customDomains) {
                 return matched
             }

@@ -35,8 +35,18 @@ enum CalendarAccessState {
 }
 
 class AppViewModel: ObservableObject {
-    @Published var todos: [TodoItem] = []
-    @Published var calendarEvents: [CalendarEvent] = []
+    @Published var todos: [TodoItem] = [] {
+        didSet {
+            todosRevision &+= 1
+            invalidateTodoCache()
+        }
+    }
+    @Published var calendarEvents: [CalendarEvent] = [] {
+        didSet {
+            eventsRevision &+= 1
+            invalidateEventCache()
+        }
+    }
     @Published var availableCalendars: [CalendarSourceInfo] = []
     @Published var availableReminderLists: [ReminderListInfo] = []
     @Published var calendarAccess: CalendarAccessState = .unknown
@@ -44,7 +54,39 @@ class AppViewModel: ObservableObject {
     @Published var lastCalendarRefresh: Date?
     @Published var lastRemindersRefresh: Date?
     @Published var lastSyncError: String?
-    @Published var dayTick: Date = Date()
+    @Published var dayTick: Date = Date() {
+        didSet {
+            invalidateTodoCache()
+            invalidateEventCache()
+        }
+    }
+
+    private var todosRevision: Int = 0
+    private var eventsRevision: Int = 0
+    private var cachedHiddenCalendarIDs: Set<String>?
+    private var cachedVisibleEvents: [CalendarEvent]?
+    private var cachedEventsByDay: [Date: [CalendarEvent]]?
+    private var cachedTodosByDay: [Date: [TodoItem]]?
+    private var cachedTodosPending: [TodoItem]?
+    private var cachedTodosCompleted: [TodoItem]?
+    private var cachedTodosOverdue: [TodoItem]?
+    private var cachedOverdueDayKey: String?
+    private var widgetSyncWorkItem: DispatchWorkItem?
+    private static let widgetSyncQueue = DispatchQueue(label: "com.local.CalendarTodo.widgetSync", qos: .utility)
+
+    private func invalidateEventCache() {
+        cachedHiddenCalendarIDs = nil
+        cachedVisibleEvents = nil
+        cachedEventsByDay = nil
+    }
+
+    private func invalidateTodoCache() {
+        cachedTodosByDay = nil
+        cachedTodosPending = nil
+        cachedTodosCompleted = nil
+        cachedTodosOverdue = nil
+        cachedOverdueDayKey = nil
+    }
 
     private let todosKey = "todos_data"
     private let userDefaults: UserDefaults
@@ -228,19 +270,78 @@ class AppViewModel: ObservableObject {
     }
 
     var visibleCalendarEvents: [CalendarEvent] {
-        guard let hidden = settings?.hiddenCalendarIDs, !hidden.isEmpty else {
-            return calendarEvents
+        let hidden = settings?.hiddenCalendarIDs ?? []
+        if let cached = cachedVisibleEvents, cachedHiddenCalendarIDs == hidden {
+            return cached
         }
-        return calendarEvents.filter { $0.calendarIdentifier.isEmpty || !hidden.contains($0.calendarIdentifier) }
+        let filtered: [CalendarEvent]
+        if hidden.isEmpty {
+            filtered = calendarEvents
+        } else {
+            filtered = calendarEvents.filter { $0.calendarIdentifier.isEmpty || !hidden.contains($0.calendarIdentifier) }
+        }
+        cachedHiddenCalendarIDs = hidden
+        cachedVisibleEvents = filtered
+        cachedEventsByDay = nil
+        return filtered
+    }
+
+    private func ensureEventsByDay() -> [Date: [CalendarEvent]] {
+        let visible = visibleCalendarEvents
+        if let cached = cachedEventsByDay {
+            return cached
+        }
+        let cal = Calendar.current
+        var map: [Date: [CalendarEvent]] = [:]
+        for event in visible {
+            let startDay = cal.startOfDay(for: event.startDate)
+            map[startDay, default: []].append(event)
+            let endAnchor = event.endDate.addingTimeInterval(-1)
+            if endAnchor > startDay {
+                let endDay = cal.startOfDay(for: endAnchor)
+                var cursor = cal.date(byAdding: .day, value: 1, to: startDay)
+                var guardCount = 0
+                while let day = cursor, day <= endDay, guardCount < 90 {
+                    map[day, default: []].append(event)
+                    cursor = cal.date(byAdding: .day, value: 1, to: day)
+                    guardCount += 1
+                }
+            }
+        }
+        cachedEventsByDay = map
+        return map
+    }
+
+    private func ensureTodosByDay() -> [Date: [TodoItem]] {
+        if let cached = cachedTodosByDay {
+            return cached
+        }
+        let cal = Calendar.current
+        var map: [Date: [TodoItem]] = [:]
+        for todo in todos {
+            let day = cal.startOfDay(for: todo.date)
+            map[day, default: []].append(todo)
+        }
+        for key in map.keys {
+            map[key]?.sort { $0.priority.rawValue > $1.priority.rawValue }
+        }
+        cachedTodosByDay = map
+        return map
+    }
+
+    func hasEvents(on date: Date) -> Bool {
+        let dayStart = Calendar.current.startOfDay(for: date)
+        return !(ensureEventsByDay()[dayStart]?.isEmpty ?? true)
+    }
+
+    func hasTodos(on date: Date) -> Bool {
+        let dayStart = Calendar.current.startOfDay(for: date)
+        return !(ensureTodosByDay()[dayStart]?.isEmpty ?? true)
     }
 
     func events(on date: Date) -> [CalendarEvent] {
-        let cal = Calendar.current
-        let dayStart = cal.startOfDay(for: date)
-        let nextDayStart = cal.date(byAdding: .day, value: 1, to: dayStart)!
-        return visibleCalendarEvents.filter { event in
-            cal.isDate(event.startDate, inSameDayAs: date) || (event.startDate < nextDayStart && event.endDate > dayStart)
-        }
+        let dayStart = Calendar.current.startOfDay(for: date)
+        return ensureEventsByDay()[dayStart] ?? []
     }
 
     func eventsToday() -> [CalendarEvent] {
@@ -358,8 +459,8 @@ class AppViewModel: ObservableObject {
     // MARK: - Todos
 
     func todos(on date: Date) -> [TodoItem] {
-        todos.filter { Calendar.current.isDate($0.date, inSameDayAs: date) }
-            .sorted { $0.priority.rawValue > $1.priority.rawValue }
+        let dayStart = Calendar.current.startOfDay(for: date)
+        return ensureTodosByDay()[dayStart] ?? []
     }
 
     func todosToday() -> [TodoItem] {
@@ -367,11 +468,17 @@ class AppViewModel: ObservableObject {
     }
 
     func todosPending() -> [TodoItem] {
-        todos.filter { !$0.isCompleted }.sorted { $0.date < $1.date }
+        if let cached = cachedTodosPending { return cached }
+        let res = todos.filter { !$0.isCompleted }.sorted { $0.date < $1.date }
+        cachedTodosPending = res
+        return res
     }
 
     func todosCompleted() -> [TodoItem] {
-        todos.filter { $0.isCompleted }.sorted { $0.date > $1.date }
+        if let cached = cachedTodosCompleted { return cached }
+        let res = todos.filter { $0.isCompleted }.sorted { $0.date > $1.date }
+        cachedTodosCompleted = res
+        return res
     }
 
     func todosUpcoming(days: Int = 7) -> [TodoItem] {
@@ -384,8 +491,30 @@ class AppViewModel: ObservableObject {
     }
 
     func todosOverdue() -> [TodoItem] {
-        todos.filter { !$0.isCompleted && $0.date < Date() && !Calendar.current.isDateInToday($0.date) }
+        let todayKey = CachedFormatters.dayKey(Date())
+        if let cached = cachedTodosOverdue, cachedOverdueDayKey == todayKey {
+            return cached
+        }
+        let todayStart = Calendar.current.startOfDay(for: Date())
+        let res = todos.filter { !$0.isCompleted && $0.date < todayStart }
             .sorted { $0.date < $1.date }
+        cachedTodosOverdue = res
+        cachedOverdueDayKey = todayKey
+        return res
+    }
+
+    var todoCounts: (pending: Int, completed: Int, overdue: Int) {
+        let todayStart = Calendar.current.startOfDay(for: Date())
+        var p = 0, c = 0, o = 0
+        for item in todos {
+            if item.isCompleted {
+                c += 1
+            } else {
+                p += 1
+                if item.date < todayStart { o += 1 }
+            }
+        }
+        return (p, c, o)
     }
 
     func addTodo(
@@ -428,6 +557,7 @@ class AppViewModel: ObservableObject {
         guard !overdueIDs.isEmpty else { return 0 }
 
         var count = 0
+        var batchedReminderSave = false
         for i in todos.indices where overdueIDs.contains(todos[i].id) {
             todos[i].date = targetDate
             if let reminder = reminder(for: todos[i]) {
@@ -440,9 +570,21 @@ class AppViewModel: ObservableObject {
                     recurrence: todos[i].recurrence,
                     to: reminder
                 )
-                save(reminder: reminder)
+                do {
+                    try eventStore.save(reminder, commit: false)
+                    batchedReminderSave = true
+                } catch {
+                    remindersAccess = .failed("提醒事项保存失败：\(error.localizedDescription)")
+                }
             }
             count += 1
+        }
+        if batchedReminderSave {
+            do {
+                try eventStore.commit()
+            } catch {
+                remindersAccess = .failed("提醒事项保存失败：\(error.localizedDescription)")
+            }
         }
         save()
         return count
@@ -794,8 +936,16 @@ class AppViewModel: ObservableObject {
 
     private func syncWidgetSnapshot() {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-        buildWidgetSnapshot().save()
-        WidgetCenter.shared.reloadAllTimelines()
+        widgetSyncWorkItem?.cancel()
+        let snapshot = buildWidgetSnapshot()
+        let work = DispatchWorkItem {
+            Self.widgetSyncQueue.async {
+                snapshot.save()
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
+        widgetSyncWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
     }
 
     private func load() {

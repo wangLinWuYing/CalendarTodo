@@ -31,9 +31,6 @@ enum WorldClockFormatter {
 
         return timeZoneIDs.compactMap { tzID in
             guard let tz = TimeZone(identifier: tzID) else { return nil }
-            let tf = DateFormatter()
-            tf.timeZone = tz
-            tf.dateFormat = "HH:mm"
 
             var targetCal = Calendar(identifier: .gregorian)
             targetCal.timeZone = tz
@@ -53,7 +50,7 @@ enum WorldClockFormatter {
                 ?? tzID.split(separator: "/").last.map(String.init)
                 ?? tzID
 
-            return WorldClockEntry(id: tzID, city: city, timeText: tf.string(from: referenceDate), dayBadge: badge)
+            return WorldClockEntry(id: tzID, city: city, timeText: CachedFormatters.hhmm(referenceDate, timeZone: tz), dayBadge: badge)
         }
     }
 }

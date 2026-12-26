@@ -13,9 +13,12 @@ class EdgePanelController {
     private var globalClickMonitor: Any?
     private var hideObserver: NSObjectProtocol?
     private var screenObserver: NSObjectProtocol?
+    private var spaceObserver: NSObjectProtocol?
     private weak var statusAnchorButton: NSStatusBarButton?
     private var isVisible = false
     private var activeScreen: NSScreen?
+    private var cachedScreens: [NSScreen] = []
+    private var cachedFullscreenResult: (screenFrame: NSRect, isFullscreen: Bool, checkedAt: CFAbsoluteTime)?
     private var activeEdge: PanelEdge = .right
     private var activeStyle: WindowPresentationStyle = .edgeSidebar
     private var targetVisibleFrame: NSRect?
@@ -42,12 +45,22 @@ class EdgePanelController {
         ) { [weak self] _ in
             self?.hidePanel()
         }
+        cachedScreens = NSScreen.screens
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
+            self?.cachedScreens = NSScreen.screens
+            self?.cachedFullscreenResult = nil
             self?.reclampVisiblePanelIfNeeded()
+        }
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.cachedFullscreenResult = nil
         }
     }
 
@@ -221,8 +234,11 @@ class EdgePanelController {
     }
 
     private func scheduleHide() {
-        hideWorkItem?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.hidePanel() }
+        guard hideWorkItem == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.hideWorkItem = nil
+            self?.hidePanel()
+        }
         hideWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
@@ -379,6 +395,7 @@ class EdgePanelController {
         if let c = globalClickMonitor { NSEvent.removeMonitor(c) }
         if let hideObserver { NotificationCenter.default.removeObserver(hideObserver) }
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
         showWorkItem?.cancel()
         hideWorkItem?.cancel()
     }
@@ -412,7 +429,8 @@ class EdgePanelController {
     }
 
     private func hasAdjacentScreen(on edge: PanelEdge, of screen: NSScreen, atY y: CGFloat) -> Bool {
-        NSScreen.screens.contains { other in
+        let screens = cachedScreens.isEmpty ? NSScreen.screens : cachedScreens
+        return screens.contains { other in
             guard other !== screen else { return false }
             let verticalOverlap = y >= other.frame.minY && y <= other.frame.maxY
             guard verticalOverlap else { return false }
@@ -427,26 +445,37 @@ class EdgePanelController {
         // Avoid false positives when macOS "Auto-hide menu bar" is enabled: check for an actual full-screen window.
         let topInset = screen.frame.maxY - screen.visibleFrame.maxY
         guard topInset < 2 else { return false }
-        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
-            return false
+
+        let now = CFAbsoluteTimeGetCurrent()
+        if let cached = cachedFullscreenResult,
+           cached.screenFrame == screen.frame,
+           now - cached.checkedAt < 0.5 {
+            return cached.isFullscreen
         }
-        let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
-        let screenTopLeftY = primaryHeight - screen.frame.maxY
-        let targetRect = CGRect(x: screen.frame.minX, y: screenTopLeftY, width: screen.frame.width, height: screen.frame.height)
-        for info in list {
-            guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
-                  let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: boundsDict) else {
-                continue
-            }
-            if abs(bounds.minX - targetRect.minX) <= 2,
-               abs(bounds.minY - targetRect.minY) <= 2,
-               abs(bounds.width - targetRect.width) <= 2,
-               abs(bounds.height - targetRect.height) <= 2 {
-                return true
+
+        var result = false
+        if let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
+            let screens = cachedScreens.isEmpty ? NSScreen.screens : cachedScreens
+            let primaryHeight = screens.first?.frame.height ?? screen.frame.height
+            let screenTopLeftY = primaryHeight - screen.frame.maxY
+            let targetRect = CGRect(x: screen.frame.minX, y: screenTopLeftY, width: screen.frame.width, height: screen.frame.height)
+            for info in list {
+                guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
+                      let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
+                      let bounds = CGRect(dictionaryRepresentation: boundsDict) else {
+                    continue
+                }
+                if abs(bounds.minX - targetRect.minX) <= 2,
+                   abs(bounds.minY - targetRect.minY) <= 2,
+                   abs(bounds.width - targetRect.width) <= 2,
+                   abs(bounds.height - targetRect.height) <= 2 {
+                    result = true
+                    break
+                }
             }
         }
-        return false
+        cachedFullscreenResult = (screen.frame, result, now)
+        return result
     }
 
     private func panelHeight(for screen: NSScreen) -> CGFloat {
@@ -455,11 +484,12 @@ class EdgePanelController {
     }
 
     private func screenForPanel() -> NSScreen? {
-        screen(containing: NSEvent.mouseLocation) ?? NSScreen.main ?? NSScreen.screens.first
+        screen(containing: NSEvent.mouseLocation) ?? NSScreen.main ?? (cachedScreens.first ?? NSScreen.screens.first)
     }
 
     private func screen(containing point: NSPoint) -> NSScreen? {
-        NSScreen.screens.first { $0.frame.contains(point) }
+        let screens = cachedScreens.isEmpty ? NSScreen.screens : cachedScreens
+        return screens.first { $0.frame.contains(point) }
     }
 }
 

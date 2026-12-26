@@ -143,10 +143,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
-        Publishers.CombineLatest3(focusTimer.$activeTodo, focusTimer.$remainingSeconds, focusTimer.$didCompleteSession)
+        Publishers.CombineLatest3(focusTimer.$activeTodo, focusTimer.tickState.$remainingSeconds, focusTimer.$didCompleteSession)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _, _, _ in
-                guard let self, let vm = self.vm, let settings = self.settings else { return }
+                guard let self else { return }
+                if let button = self.statusItem?.button, let focusTitle = self.focusTimer?.menuBarTitle {
+                    button.title = focusTitle
+                    return
+                }
+                guard let vm = self.vm, let settings = self.settings else { return }
                 self.updateStatusBarTitle(events: vm.visibleCalendarEvents, todos: vm.todos, mode: settings.menuBarDisplayMode)
             }
             .store(in: &cancellables)
@@ -164,6 +169,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, let vm = self.vm, let settings = self.settings else { return }
             self.updateStatusBarTitle(events: vm.visibleCalendarEvents, todos: vm.todos, mode: settings.menuBarDisplayMode)
         }
+        barTimer.tolerance = 2.0
         RunLoop.main.add(barTimer, forMode: .common)
         statusBarTimer = barTimer
     }

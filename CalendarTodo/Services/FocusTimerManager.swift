@@ -20,14 +20,25 @@ struct FocusDayStats: Codable, Equatable {
 }
 
 final class FocusTimerManager: ObservableObject {
+    /// Separate ObservableObject for 1 Hz countdown ticks so ticking does NOT invalidate the entire SwiftUI view tree.
+    final class TickState: ObservableObject {
+        @Published var remainingSeconds: Int = 25 * 60
+    }
+
+    let tickState = TickState()
+
     @Published var activeTodo: TodoItem?
     @Published var phase: FocusPhase = .focus
     @Published var totalSeconds: Int = 25 * 60
-    @Published var remainingSeconds: Int = 25 * 60
     @Published var isRunning: Bool = false
     @Published var didCompleteSession: Bool = false
     @Published var isAmbientNoiseEnabled: Bool = false
     @Published var dailyStats: [String: FocusDayStats] = [:]
+
+    var remainingSeconds: Int {
+        get { tickState.remainingSeconds }
+        set { tickState.remainingSeconds = newValue }
+    }
 
     private let ambientNoise = AmbientNoiseGenerator()
 
@@ -158,9 +169,7 @@ final class FocusTimerManager: ObservableObject {
     }
 
     static func dayKey(for date: Date) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: date)
+        CachedFormatters.dayKey(date)
     }
 
     private func startTicking() {
@@ -168,6 +177,7 @@ final class FocusTimerManager: ObservableObject {
         let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             self?.tick()
         }
+        t.tolerance = 0.05
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }

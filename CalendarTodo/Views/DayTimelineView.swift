@@ -199,8 +199,6 @@ struct DayTimelineView: View {
     }
 
     private func timeRange(_ event: CalendarEvent) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return "\(f.string(from: event.startDate)) - \(f.string(from: event.endDate))"
+        "\(CachedFormatters.hhmm(event.startDate)) - \(CachedFormatters.hhmm(event.endDate))"
     }
 }

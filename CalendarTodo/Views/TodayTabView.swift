@@ -24,7 +24,7 @@ struct TodayTab: View {
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 12) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 if vm.calendarAccess.needsAttention || vm.remindersAccess.needsAttention {
                     CalendarPermissionCard()
                 }
@@ -298,9 +298,7 @@ struct NextFocusCard: View {
     }
 
     private func time(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f.string(from: date)
+        CachedFormatters.hhmm(date)
     }
 }
 
@@ -312,9 +310,7 @@ struct SmartGapCard: View {
     @State private var scheduled = false
 
     private var gapRangeText: String {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return "\(f.string(from: recommendation.gap.start))–\(f.string(from: recommendation.gap.end))"
+        "\(CachedFormatters.hhmm(recommendation.gap.start))–\(CachedFormatters.hhmm(recommendation.gap.end))"
     }
 
     var body: some View {

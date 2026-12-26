@@ -35,15 +35,12 @@ struct UpcomingTab: View {
         let cal = Calendar.current
         if cal.isDateInToday(date) { return "今天" }
         if cal.isDateInTomorrow(date) { return "明天" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "M月d日 EEEE"
-        return f.string(from: date)
+        return CachedFormatters.monthDayWeekdayZH(date)
     }
 
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 12) {
+            LazyVStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Button(action: { withAnimation(.easeInOut(duration: 0.2)) { showMiniCalendar.toggle() } }) {
                         HStack(spacing: 5) {

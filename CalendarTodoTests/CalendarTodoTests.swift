@@ -837,4 +837,84 @@ final class CalendarTodoTests: XCTestCase {
         let realDur = NaturalLanguageEventParser.parse("需求评审 45m", referenceDate: ref, calendar: cal)
         XCTAssertEqual(Int(realDur.endDate.timeIntervalSince(realDur.startDate) / 60), 45)
     }
+
+    func testPerformanceBenchmarks() throws {
+        guard ProcessInfo.processInfo.environment["PERF_BENCH"] == "1" else {
+            throw XCTSkip("设置 PERF_BENCH=1 运行性能基准测试")
+        }
+        let cal = Calendar.current
+        let base = cal.date(bySettingHour: 9, minute: 0, second: 0, of: Date())!
+
+        // 1. NLP Todo + Event parsing 500 times
+        let tNLP0 = CFAbsoluteTimeGetCurrent()
+        var parsedChars = 0
+        for i in 0..<500 {
+            let td = NaturalLanguageTodoParser.parse("明天下午3:30 评审第\(i)期架构方案 每周 !高", referenceDate: base, calendar: cal)
+            let ev = NaturalLanguageEventParser.parse("明天 14:00-15:30 需求对齐 @会议室A 45m", referenceDate: base, calendar: cal)
+            parsedChars += td.title.count + ev.title.count
+        }
+        let nlp500Ms = (CFAbsoluteTimeGetCurrent() - tNLP0) * 1000
+        XCTAssertGreaterThan(parsedChars, 0)
+
+        // 2. MeetingLinkExtractor 500 events
+        let events: [CalendarEvent] = (0..<500).map { i in
+            let start = base.addingTimeInterval(Double((i % 30) * 3600))
+            return CalendarEvent(
+                id: "ev-\(i)",
+                title: "项目同步会 #\(i)",
+                startDate: start,
+                endDate: start.addingTimeInterval(2700),
+                isAllDay: false,
+                calendar: "工作",
+                notes: i % 3 == 0 ? "入会链接：https://meeting.tencent.com/dm/abc\(i) 请提前5分钟进场" : "常规内部同步议程说明"
+            )
+        }
+        let tLink0 = CFAbsoluteTimeGetCurrent()
+        var linkCount = 0
+        for ev in events {
+            if MeetingLinkExtractor.extract(from: ev) != nil { linkCount += 1 }
+        }
+        let links500Ms = (CFAbsoluteTimeGetCurrent() - tLink0) * 1000
+        XCTAssertGreaterThan(linkCount, 0)
+
+        // 3. TimeInsightsAnalyzer.weeklySummary 18x (was 1 single InsightsView.body!)
+        let todos: [TodoItem] = (0..<300).map { i in
+            let dayOffset = (i % 7) - 3
+            let dueDate = base.addingTimeInterval(TimeInterval(dayOffset * 86400))
+            let prio: Priority = i % 3 == 0 ? .high : .medium
+            return TodoItem(
+                title: "推进核心模块 #\(i)",
+                notes: "备注说明\n- [ ] 检查清单1\n- [x] 检查清单2",
+                date: dueDate,
+                priority: prio,
+                isCompleted: i % 2 == 0
+            )
+        }
+        let tIns0 = CFAbsoluteTimeGetCurrent()
+        var totalMeetings = 0
+        for _ in 0..<18 {
+            totalMeetings += TimeInsightsAnalyzer.weeklySummary(
+                events: events, todos: todos, focusDailyStats: [:], referenceDate: base, calendar: cal, language: .zh
+            ).totalMeetingMinutes
+        }
+        let insights18Ms = (CFAbsoluteTimeGetCurrent() - tIns0) * 1000
+        XCTAssertGreaterThan(totalMeetings, 0)
+
+        // 4. MarkWriteChapterParser wordCount on 100KB Chinese+English Markdown (repeated 5x)
+        let tmpMd = FileManager.default.temporaryDirectory.appendingPathComponent("ct-perf-\(UUID().uuidString).md")
+        let mdBody = String(repeating: "# 章节标题\n\n海风吹过潮汐邮局的石阶，Swift native macOS ecosystem performance 2026。\n\n", count: 1000)
+        try mdBody.write(to: tmpMd, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: tmpMd) }
+        let bindingNote = "墨写: \(tmpMd.path)\n目标: 50000"
+        let tWord0 = CFAbsoluteTimeGetCurrent()
+        var wordsSum = 0
+        for _ in 0..<5 {
+            wordsSum += MarkWriteChapterParser.parse(from: bindingNote)?.currentWords ?? 0
+        }
+        let words5Ms = (CFAbsoluteTimeGetCurrent() - tWord0) * 1000
+        XCTAssertGreaterThan(wordsSum, 0)
+
+        print(String(format: "PERF_CT | nlp500=%.2fms | links500=%.2fms | insights18=%.2fms | chapterWords5=%.2fms",
+                     nlp500Ms, links500Ms, insights18Ms, words5Ms))
+    }
 }

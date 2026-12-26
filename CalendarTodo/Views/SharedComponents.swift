@@ -49,16 +49,12 @@ struct EventRow: View {
 
     private var timeText: String {
         if event.isAllDay { return "全天" }
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return "\(f.string(from: event.startDate)) - \(f.string(from: event.endDate))"
+        return "\(CachedFormatters.hhmm(event.startDate)) - \(CachedFormatters.hhmm(event.endDate))"
     }
 
     private var compactTimeText: String {
         if event.isAllDay { return "全天" }
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f.string(from: event.startDate)
+        return CachedFormatters.hhmm(event.startDate)
     }
 
     var body: some View {
@@ -185,6 +181,7 @@ struct TodoDetailRow: View {
     @State private var showTimeBlock = false
     @State private var timeBlockDuration = 30
     @State private var timeBlockScheduled = false
+    @State private var asyncChapterWords: Int?
 
     private var isOverdue: Bool {
         !item.isCompleted && item.date < Date() && !Calendar.current.isDateInToday(item.date)
@@ -192,14 +189,10 @@ struct TodoDetailRow: View {
 
     private var dateTimeLabel: String {
         let cal = Calendar.current
-        let tf = DateFormatter()
-        tf.dateFormat = "HH:mm"
-        let time = tf.string(from: item.date)
+        let time = CachedFormatters.hhmm(item.date)
         if cal.isDateInToday(item.date) { return "今天 \(time)" }
         if cal.isDateInTomorrow(item.date) { return "明天 \(time)" }
-        let df = DateFormatter()
-        df.dateFormat = "M/d"
-        return "\(df.string(from: item.date)) \(time)"
+        return "\(CachedFormatters.monthDay(item.date)) \(time)"
     }
 
     private var displayTitle: String {
@@ -211,8 +204,13 @@ struct TodoDetailRow: View {
         NoteChecklistParser.parse(item.notes)
     }
 
+    private var chapterBindingMeta: MarkWriteChapterBinding? {
+        MarkWriteChapterParser.parse(from: item.notes, countWords: false)
+    }
+
     private var chapterBinding: MarkWriteChapterBinding? {
-        MarkWriteChapterParser.parse(from: item.notes)
+        guard let meta = chapterBindingMeta else { return nil }
+        return MarkWriteChapterBinding(fileURL: meta.fileURL, targetWords: meta.targetWords, currentWords: asyncChapterWords)
     }
 
     private var notePreview: String {
@@ -419,6 +417,15 @@ struct TodoDetailRow: View {
             showEdit = false
             showTimeBlock = false
         }
+        .task(id: chapterBindingMeta?.fileURL) {
+            guard let url = chapterBindingMeta?.fileURL else {
+                asyncChapterWords = nil
+                return
+            }
+            asyncChapterWords = await Task.detached(priority: .utility) {
+                MarkWriteChapterParser.wordCount(at: url)
+            }.value
+        }
     }
 
     private var timeBlockPopover: some View {
@@ -426,15 +433,11 @@ struct TodoDetailRow: View {
             durationMinutes: timeBlockDuration,
             busyEvents: vm.visibleCalendarEvents
         )
-        let f = DateFormatter()
-        f.dateFormat = "M/d HH:mm"
-        let endF = DateFormatter()
-        endF.dateFormat = "HH:mm"
 
         return VStack(alignment: .leading, spacing: 10) {
             Text("安排到日历时间块")
                 .font(.system(size: 13, weight: .semibold))
-            Text("推荐空闲时段：\(f.string(from: slot.start)) - \(endF.string(from: slot.end))")
+            Text("推荐空闲时段：\(CachedFormatters.monthDayTime(slot.start)) - \(CachedFormatters.hhmm(slot.end))")
                 .font(.system(size: 11))
                 .foregroundColor(.secondary)
 
