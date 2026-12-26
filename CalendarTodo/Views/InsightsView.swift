@@ -62,26 +62,28 @@ struct InsightsView: View {
                 .buttonStyle(.plain)
             }
 
-            HStack(spacing: 8) {
-                kpiCard(
-                    title: L10n.t("会议时长", "Meetings", language: lang),
-                    value: TimeInsightsAnalyzer.formatDuration(insights.totalMeetingMinutes, language: lang),
-                    color: Self.ultramarine,
-                    icon: "video.fill"
-                )
-                kpiCard(
-                    title: L10n.t("深度专注", "Focus", language: lang),
-                    value: TimeInsightsAnalyzer.formatDuration(insights.totalFocusMinutes, language: lang),
-                    color: Self.amberPersimmon,
-                    icon: "timer"
-                )
-                kpiCard(
-                    title: L10n.t("待办完成率", "Done Rate", language: lang),
-                    value: "\(Int(insights.completionRate * 100))%",
-                    color: Self.pineJade,
-                    icon: "checkmark.circle.fill"
-                )
-            }
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 8) {
+                        kpiCard(
+                            title: L10n.t("会议时长", "Meetings", language: lang),
+                            value: TimeInsightsAnalyzer.formatDuration(insights.totalMeetingMinutes, language: lang),
+                            color: Self.ultramarine,
+                            icon: "video.fill"
+                        )
+                        kpiCard(
+                            title: L10n.t("深度专注", "Focus", language: lang),
+                            value: TimeInsightsAnalyzer.formatDuration(insights.totalFocusMinutes, language: lang),
+                            color: Self.amberPersimmon,
+                            icon: "timer"
+                        )
+                        kpiCard(
+                            title: L10n.t("待办完成率", "Done Rate", language: lang),
+                            value: "\(Int(insights.completionRate * 100))%",
+                            color: Self.pineJade,
+                            icon: "checkmark.circle.fill"
+                        )
+                    }
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -215,6 +217,9 @@ struct InsightsView: View {
             if !exportError.isEmpty {
                 Text(exportError).font(.system(size: 10)).foregroundColor(.red)
             }
+                }
+            }
+            .frame(maxHeight: 440)
 
             HStack(spacing: 7) {
                 Button(action: copyWeeklyMarkdown) {

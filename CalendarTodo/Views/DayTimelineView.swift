@@ -21,12 +21,28 @@ struct DayTimelineView: View {
         events.filter(\.isAllDay)
     }
 
+    private var dayBounds: (start: Date, end: Date) {
+        let start = calendar.startOfDay(for: Date())
+        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+        return (start, end)
+    }
+
+    private func clampedSpan(for event: CalendarEvent) -> (start: Date, end: Date)? {
+        let bounds = dayBounds
+        let clampedStart = max(event.startDate, bounds.start)
+        let clampedEnd = min(event.endDate, bounds.end)
+        guard clampedEnd > clampedStart else { return nil }
+        return (clampedStart, clampedEnd)
+    }
+
     private var hourRange: ClosedRange<Int> {
         var minHour = 8
         var maxHour = 21
+        let bounds = dayBounds
         for event in timedEvents {
-            let sh = calendar.component(.hour, from: event.startDate)
-            let eh = calendar.component(.hour, from: event.endDate)
+            guard let span = clampedSpan(for: event) else { continue }
+            let sh = calendar.component(.hour, from: span.start)
+            let eh = span.end >= bounds.end ? 23 : calendar.component(.hour, from: span.end)
             minHour = min(minHour, sh)
             maxHour = max(maxHour, min(23, eh + 1))
         }
@@ -170,10 +186,14 @@ struct DayTimelineView: View {
     }
 
     private func blockGeometry(start: Date, end: Date, startHour: Int) -> (top: CGFloat, height: CGFloat)? {
-        let sh = calendar.component(.hour, from: start)
-        let sm = calendar.component(.minute, from: start)
+        let bounds = dayBounds
+        let clampedStart = max(start, bounds.start)
+        let clampedEnd = min(end, bounds.end)
+        guard clampedEnd > clampedStart else { return nil }
+        let sh = calendar.component(.hour, from: clampedStart)
+        let sm = calendar.component(.minute, from: clampedStart)
         let top = max(0, (CGFloat(sh - startHour) + CGFloat(sm) / 60.0) * hourHeight)
-        let mins = max(25, end.timeIntervalSince(start) / 60.0)
+        let mins = max(25, clampedEnd.timeIntervalSince(clampedStart) / 60.0)
         let height = max(26, CGFloat(mins) / 60.0 * hourHeight)
         return (top, height)
     }

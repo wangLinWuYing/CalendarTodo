@@ -11,6 +11,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotKeyManager = HotKeyManager()
     private var cancellables: Set<AnyCancellable> = []
     private var statusBarTimer: Timer?
+    private var pendingURLs: [URL] = []
 
     private lazy var statusMenu: NSMenu = {
         let menu = NSMenu()
@@ -60,9 +61,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         meetingAlertController = MeetingAlertController(vm: viewModel, settings: appSettings)
         bindMenuBarAndHotKey(vm: viewModel, settings: appSettings, focusTimer: timerManager)
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            NSApp.activate(ignoringOtherApps: true)
-            self?.panelController?.showFromLaunch()
+        let queued = pendingURLs
+        pendingURLs.removeAll()
+        if queued.isEmpty {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                NSApp.activate(ignoringOtherApps: true)
+                self?.panelController?.showFromLaunch()
+            }
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                NSApp.activate(ignoringOtherApps: true)
+                for url in queued {
+                    self?.handleURLCommand(url)
+                }
+            }
         }
     }
 
@@ -79,6 +91,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        guard panelController != nil else {
+            pendingURLs.append(contentsOf: urls)
+            return
+        }
         for url in urls {
             handleURLCommand(url)
         }
@@ -144,10 +160,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
-        statusBarTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+        let barTimer = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
             guard let self, let vm = self.vm, let settings = self.settings else { return }
             self.updateStatusBarTitle(events: vm.visibleCalendarEvents, todos: vm.todos, mode: settings.menuBarDisplayMode)
         }
+        RunLoop.main.add(barTimer, forMode: .common)
+        statusBarTimer = barTimer
     }
 
     private func updateStatusBarTitle(events: [CalendarEvent], todos: [TodoItem], mode: MenuBarDisplayMode) {

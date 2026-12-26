@@ -113,10 +113,30 @@ struct ContentView: View {
             AddEventView(isPresented: $showQuickNewEvent).environmentObject(vm)
         }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoOpenSettings)) { _ in
-            showSettings = true
+            let hadOtherSheet = showInsights || showCommandPalette || showQuickNewEvent
+            showInsights = false
+            showCommandPalette = false
+            showQuickNewEvent = false
+            if hadOtherSheet {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    showSettings = true
+                }
+            } else {
+                showSettings = true
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoOpenInsights)) { _ in
-            showInsights = true
+            let hadOtherSheet = showSettings || showCommandPalette || showQuickNewEvent
+            showSettings = false
+            showCommandPalette = false
+            showQuickNewEvent = false
+            if hadOtherSheet {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                    showInsights = true
+                }
+            } else {
+                showInsights = true
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoSelectTab)) { note in
             if let tab = note.object as? AppTab {

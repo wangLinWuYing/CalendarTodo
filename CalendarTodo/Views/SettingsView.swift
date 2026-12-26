@@ -6,6 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject var settings: AppSettings
     @Binding var isPresented: Bool
     @StateObject private var updateChecker = UpdateChecker()
+    @State private var resolvedSuiteApps: [String: (url: URL, icon: NSImage)] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -324,7 +325,20 @@ struct SettingsView: View {
         }
         .padding(18)
         .frame(width: 332, height: 470)
-        .onAppear { settings.refreshLaunchAtLoginStatus() }
+        .onAppear {
+            settings.refreshLaunchAtLoginStatus()
+            refreshResolvedSuiteApps()
+        }
+    }
+
+    private func refreshResolvedSuiteApps() {
+        var next: [String: (url: URL, icon: NSImage)] = [:]
+        for scheme in ["clipstack", "calendartodo", "markwrite", "activitylogger"] {
+            if let url = URL(string: "\(scheme)://").flatMap({ NSWorkspace.shared.urlForApplication(toOpen: $0) }) {
+                next[scheme] = (url, NSWorkspace.shared.icon(forFile: url.path))
+            }
+        }
+        resolvedSuiteApps = next
     }
 
     private func settingsGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -364,19 +378,19 @@ struct SettingsView: View {
     }
 
     private func suiteMemberTile(scheme: String, name: String, symbol: String, isSelf: Bool = false) -> some View {
-        let appURL = URL(string: "\(scheme)://").flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) }
-        let installed = isSelf || appURL != nil
+        let resolved = resolvedSuiteApps[scheme]
+        let installed = isSelf || resolved != nil
         let dotColor = mineralColor(for: scheme)
         return Button {
-            if let url = appURL, !isSelf {
+            if let url = resolved?.url, !isSelf {
                 NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
             } else if !installed, let portal = URL(string: "https://wanglinwuying.github.io/SuSuite/") {
                 NSWorkspace.shared.open(portal)
             }
         } label: {
             VStack(spacing: 4) {
-                if let appURL {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
+                if let icon = resolved?.icon {
+                    Image(nsImage: icon)
                         .resizable()
                         .frame(width: 22, height: 22)
                 } else {

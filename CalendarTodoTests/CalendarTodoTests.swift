@@ -820,4 +820,21 @@ final class CalendarTodoTests: XCTestCase {
         settings.applyRemoteAppearance("dark")
         XCTAssertEqual(settings.appearanceMode, .system)
     }
+
+    func testEventParserDurationWordBoundaries() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+        let ref = cal.date(from: DateComponents(year: 2026, month: 12, day: 25, hour: 10, minute: 0))!
+
+        let h2 = NaturalLanguageEventParser.parse("2026h2 季度规划", referenceDate: ref, calendar: cal)
+        XCTAssertTrue(h2.title.contains("2026h2"))
+        XCTAssertEqual(Int(h2.endDate.timeIntervalSince(h2.startDate) / 60), 60)
+
+        let ms = NaturalLanguageEventParser.parse("优化 30ms 延迟", referenceDate: ref, calendar: cal)
+        XCTAssertTrue(ms.title.contains("30ms"))
+        XCTAssertEqual(Int(ms.endDate.timeIntervalSince(ms.startDate) / 60), 60)
+
+        let realDur = NaturalLanguageEventParser.parse("需求评审 45m", referenceDate: ref, calendar: cal)
+        XCTAssertEqual(Int(realDur.endDate.timeIntervalSince(realDur.startDate) / 60), 45)
+    }
 }

@@ -40,11 +40,11 @@ enum NaturalLanguageEventParser {
 
         // Extract duration hint e.g. 1小时 / 30分钟
         var durationMinutes = 60
-        if let match = firstMatch("(\\d{1,2})\\s*(小时|个小时|h)", in: working),
+        if let match = firstMatch("(?<![0-9A-Za-z])(\\d{1,2})\\s*(小时|个小时|h(?![A-Za-z0-9]))", in: working),
            let hrs = Int(substring(match.range(at: 1), in: working) ?? ""), hrs > 0 {
             durationMinutes = hrs * 60
             working = removing(match.range, from: working)
-        } else if let match = firstMatch("(\\d{1,3})\\s*(分钟|分|min|m)", in: working),
+        } else if let match = firstMatch("(?<![0-9A-Za-z])(\\d{1,3})\\s*(分钟|分|min(?![A-Za-z0-9])|m(?![A-Za-z0-9]))", in: working),
                   let mins = Int(substring(match.range(at: 1), in: working) ?? ""), mins >= 5 {
             durationMinutes = mins
             working = removing(match.range, from: working)

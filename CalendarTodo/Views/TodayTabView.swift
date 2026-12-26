@@ -84,7 +84,7 @@ struct TodayTab: View {
                             recommendation: suggestion,
                             language: lang,
                             onSchedule: {
-                                _ = vm.scheduleTimeBlock(for: suggestion.todo, start: suggestion.gap.start, durationMinutes: suggestion.suggestedMinutes)
+                                vm.scheduleTimeBlock(for: suggestion.todo, start: suggestion.gap.start, durationMinutes: suggestion.suggestedMinutes)
                             },
                             onFocus: {
                                 withAnimation(.spring(response: 0.28)) {
@@ -307,7 +307,7 @@ struct NextFocusCard: View {
 struct SmartGapCard: View {
     let recommendation: GapRecommendation
     var language: AppLanguage = .zh
-    let onSchedule: () -> Void
+    let onSchedule: () -> Bool
     let onFocus: () -> Void
     @State private var scheduled = false
 
@@ -343,8 +343,9 @@ struct SmartGapCard: View {
 
             HStack(spacing: 8) {
                 Button(action: {
-                    onSchedule()
-                    withAnimation { scheduled = true }
+                    if onSchedule() {
+                        withAnimation { scheduled = true }
+                    }
                 }) {
                     Label(
                         scheduled ? L10n.t("已排程", "Scheduled", language: language) : L10n.t("排程 \(recommendation.suggestedMinutes)m", "Block \(recommendation.suggestedMinutes)m", language: language),
@@ -372,5 +373,8 @@ struct SmartGapCard: View {
         }
         .padding(12)
         .background(Color.purple.opacity(0.07), in: RoundedRectangle(cornerRadius: 15))
+        .onChange(of: recommendation) { _, _ in
+            scheduled = false
+        }
     }
 }

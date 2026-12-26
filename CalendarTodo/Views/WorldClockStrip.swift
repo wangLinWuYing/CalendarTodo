@@ -62,30 +62,33 @@ struct WorldClockStrip: View {
     @EnvironmentObject var settings: AppSettings
 
     var body: some View {
-        let items = WorldClockFormatter.entries(
-            timeZoneIDs: settings.worldClockTimeZoneIDs,
-            language: settings.language
-        )
-        if !items.isEmpty {
-            HStack(spacing: 6) {
-                ForEach(items) { item in
-                    VStack(spacing: 2) {
-                        HStack(spacing: 2) {
-                            Text(item.city)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundColor(.secondary)
-                            if !item.dayBadge.isEmpty {
-                                Text(item.dayBadge)
-                                    .font(.system(size: 8, weight: .semibold))
-                                    .foregroundColor(.orange)
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            let items = WorldClockFormatter.entries(
+                timeZoneIDs: settings.worldClockTimeZoneIDs,
+                referenceDate: context.date,
+                language: settings.language
+            )
+            if !items.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(items) { item in
+                        VStack(spacing: 2) {
+                            HStack(spacing: 2) {
+                                Text(item.city)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundColor(.secondary)
+                                if !item.dayBadge.isEmpty {
+                                    Text(item.dayBadge)
+                                        .font(.system(size: 8, weight: .semibold))
+                                        .foregroundColor(.orange)
+                                }
                             }
+                            Text(item.timeText)
+                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
                         }
-                        Text(item.timeText)
-                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
                 }
             }
         }

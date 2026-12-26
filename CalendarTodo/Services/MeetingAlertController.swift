@@ -27,6 +27,11 @@ enum MeetingAlertEvaluator {
     }
 }
 
+private final class NonActivatingAlertPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
 final class MeetingAlertController {
     private var panel: NSPanel?
     private var checkTimer: Timer?
@@ -39,9 +44,11 @@ final class MeetingAlertController {
     init(vm: AppViewModel, settings: AppSettings) {
         self.vm = vm
         self.settings = settings
-        checkTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
             self?.checkUpcomingEvents()
         }
+        RunLoop.main.add(timer, forMode: .common)
+        checkTimer = timer
     }
 
     deinit {
@@ -75,9 +82,9 @@ final class MeetingAlertController {
         let sf = screen.visibleFrame
         let frame = NSRect(x: sf.midX - width / 2, y: sf.maxY - height - 16, width: width, height: height)
 
-        let alertPanel = EdgePanel(
+        let alertPanel = NonActivatingAlertPanel(
             contentRect: frame,
-            styleMask: [.borderless],
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
@@ -85,6 +92,7 @@ final class MeetingAlertController {
         alertPanel.isOpaque = false
         alertPanel.backgroundColor = .clear
         alertPanel.hasShadow = true
+        alertPanel.hidesOnDeactivate = false
         alertPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
         let customDomains = settings?.parsedCustomMeetingDomains ?? []
@@ -106,7 +114,7 @@ final class MeetingAlertController {
             }
         )
         let hosting = NSHostingView(rootView: view)
-        hosting.frame = alertPanel.contentView!.bounds
+        hosting.frame = NSRect(origin: .zero, size: alertPanel.contentLayoutRect.size)
         hosting.autoresizingMask = [.width, .height]
         alertPanel.contentView = hosting
         alertPanel.orderFrontRegardless()
@@ -127,9 +135,14 @@ final class MeetingAlertController {
         dismiss()
         snoozeWorkItems[event.id]?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            self?.snoozeWorkItems.removeValue(forKey: event.id)
+            guard let self else { return }
+            self.snoozeWorkItems.removeValue(forKey: event.id)
+            guard self.settings?.meetingAlertEnabled == true else { return }
             guard event.endDate > Date() else { return }
-            self?.showBanner(for: event)
+            if let vm = self.vm, !vm.visibleCalendarEvents.contains(where: { $0.id == event.id }) {
+                return
+            }
+            self.showBanner(for: event)
         }
         snoozeWorkItems[event.id] = work
         DispatchQueue.main.asyncAfter(deadline: .now() + TimeInterval(minutes * 60), execute: work)
