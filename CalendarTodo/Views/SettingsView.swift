@@ -353,7 +353,7 @@ struct SettingsView: View {
         return Button {
             if let url = appURL, !isSelf {
                 NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-            } else if !installed, let portal = URL(string: "https://wanglinwuying.github.io/LocalSuite/") {
+            } else if !installed, let portal = URL(string: "https://wanglinwuying.github.io/SuSuite/") {
                 NSWorkspace.shared.open(portal)
             }
         } label: {
@@ -386,7 +386,7 @@ struct SettingsView: View {
             )
         }
         .buttonStyle(.plain)
-        .help(isSelf ? "当前应用" : (installed ? "打开 \(name)" : "前往 LocalSuite 了解 \(name)"))
+        .help(isSelf ? "当前应用" : (installed ? "打开 \(name)" : "前往 素序 · SuSuite 了解 \(name)"))
     }
 
     private func pickMarkWriteFolder() {

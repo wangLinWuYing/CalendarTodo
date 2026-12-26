@@ -70,7 +70,7 @@ xcodebuild build -project CalendarTodo.xcodeproj -scheme CalendarTodo -configura
 
 ## 素序 · SuSuite 原生效率生态
 
-CalendarTodo 是零依赖、纯本地 macOS 效率四件套 [素序 · SuSuite](https://wanglinwuying.github.io/LocalSuite/)（[总览仓库](https://github.com/wangLinWuYing/LocalSuite)）的规划与专注中枢，四款单品均可独立使用，组合安装可自动激活双向联动与跨应用浅色/深色外观同步：
+CalendarTodo 是零依赖、纯本地 macOS 效率四件套 [素序 · SuSuite](https://wanglinwuying.github.io/SuSuite/)（[总览仓库](https://github.com/wangLinWuYing/SuSuite)）的规划与专注中枢，四款单品均可独立使用，组合安装可自动激活双向联动与跨应用浅色/深色外观同步：
 
 | 应用 | 定位 | 与 CalendarTodo 的联动 |
 | --- | --- | --- |
