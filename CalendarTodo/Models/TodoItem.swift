@@ -86,6 +86,7 @@ struct TodoItem: Identifiable, Codable {
 
 struct CalendarEvent: Identifiable {
     let id: String
+    let eventIdentifier: String
     let title: String
     let startDate: Date
     let endDate: Date
@@ -99,6 +100,7 @@ struct CalendarEvent: Identifiable {
 
     init(
         id: String,
+        eventIdentifier: String? = nil,
         title: String,
         startDate: Date,
         endDate: Date,
@@ -111,6 +113,7 @@ struct CalendarEvent: Identifiable {
         url: URL? = nil
     ) {
         self.id = id
+        self.eventIdentifier = eventIdentifier ?? id
         self.title = title
         self.startDate = startDate
         self.endDate = endDate

@@ -68,7 +68,6 @@ struct ContentView: View {
                     case .todos:    TodosTab()
                     }
                 }
-                .id(vm.dayTick)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .animation(.easeInOut(duration: 0.18), value: selectedTab)
             }
@@ -185,6 +184,11 @@ struct ContentView: View {
             return true
         }
 
+        guard !showSettings, !showInsights, !showCommandPalette, !showQuickNewEvent,
+              NSApp.keyWindow?.attachedSheet == nil, NSApp.modalWindow == nil else {
+            return false
+        }
+
         guard flags == .command, let chars = event.charactersIgnoringModifiers?.lowercased() else {
             return false
         }
@@ -247,6 +251,11 @@ struct ContentView: View {
     }
 
     private func handleHorizontalScroll(_ event: NSEvent) -> Bool {
+        guard !showSettings, !showInsights, !showCommandPalette, !showQuickNewEvent,
+              NSApp.keyWindow?.attachedSheet == nil, NSApp.modalWindow == nil else {
+            return false
+        }
+        guard event.momentumPhase.isEmpty else { return false }
         let horizontal = -event.scrollingDeltaX
         guard abs(horizontal) > 4, abs(horizontal) > abs(event.scrollingDeltaY) else { return false }
 
@@ -258,11 +267,9 @@ struct ContentView: View {
         horizontalScrollAccumulator += abs(horizontal)
 
         let threshold: CGFloat = 34
-        var moves = 0
-        while horizontalScrollAccumulator >= threshold, moves < 2 {
+        if horizontalScrollAccumulator >= threshold {
             moveTab(direction)
-            horizontalScrollAccumulator -= threshold
-            moves += 1
+            horizontalScrollAccumulator = 0
         }
         scheduleHorizontalScrollReset()
         return true

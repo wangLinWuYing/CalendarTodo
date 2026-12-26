@@ -225,6 +225,7 @@ struct AddTodoView: View {
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText, .plainText]
         panel.message = "选择要关联的 MarkWrite Markdown 章节"
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let stripped = MarkWriteChapterParser.strippingBindingLines(from: notes)
         let existingGoal = MarkWriteChapterParser.parse(from: notes, countWords: false)?.targetWords

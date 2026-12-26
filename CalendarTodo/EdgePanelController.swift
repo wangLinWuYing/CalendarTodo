@@ -7,14 +7,16 @@ final class EdgePanel: NSPanel {
 }
 
 class EdgePanelController {
-    private var panel: NSPanel!
+    private var panel: NSPanel?
     private var globalMouseMonitor: Any?
+    private var localMouseMonitor: Any?
     private var globalClickMonitor: Any?
     private var hideObserver: NSObjectProtocol?
     private weak var statusAnchorButton: NSStatusBarButton?
     private var isVisible = false
     private var activeScreen: NSScreen?
     private var activeEdge: PanelEdge = .right
+    private var activeStyle: WindowPresentationStyle = .edgeSidebar
     private var showWorkItem: DispatchWorkItem?
     private var hideWorkItem: DispatchWorkItem?
     private let vm: AppViewModel
@@ -43,9 +45,29 @@ class EdgePanelController {
         statusAnchorButton = button
     }
 
-    func toggleFromTrigger() {
+    private func cancelShowWorkItem() {
         showWorkItem?.cancel()
+        showWorkItem = nil
+    }
+
+    private func cancelHideWorkItem() {
         hideWorkItem?.cancel()
+        hideWorkItem = nil
+    }
+
+    private func hasActiveModalOrChildWindow(for panel: NSPanel) -> Bool {
+        if panel.attachedSheet != nil || NSApp.modalWindow != nil {
+            return true
+        }
+        if let children = panel.childWindows, !children.isEmpty {
+            return true
+        }
+        return false
+    }
+
+    func toggleFromTrigger() {
+        cancelShowWorkItem()
+        cancelHideWorkItem()
         if isVisible {
             hidePanel()
         } else {
@@ -54,8 +76,8 @@ class EdgePanelController {
     }
 
     func showFromLaunch() {
-        showWorkItem?.cancel()
-        hideWorkItem?.cancel()
+        cancelShowWorkItem()
+        cancelHideWorkItem()
         showPanel(on: screenForPanel())
     }
 
@@ -66,46 +88,64 @@ class EdgePanelController {
         }
     }
 
-    private func setupPanel() {
-        guard let screen = screenForPanel() else { return }
-        let sf = screen.visibleFrame
-        let height = panelHeight(for: screen)
-        let offscreenX = hiddenOriginX(for: screen, edge: settings.panelEdge)
-        let offscreenFrame = NSRect(x: offscreenX, y: sf.midY - height / 2,
-                                    width: panelWidth, height: height)
+    @discardableResult
+    private func setupPanel() -> NSPanel {
+        if let existing = panel { return existing }
+        let initialFrame: NSRect
+        if let screen = screenForPanel() {
+            let sf = screen.visibleFrame
+            let height = panelHeight(for: screen)
+            let offscreenX = hiddenOriginX(for: screen, edge: settings.panelEdge)
+            initialFrame = NSRect(x: offscreenX, y: sf.midY - height / 2, width: panelWidth, height: height)
+        } else {
+            initialFrame = NSRect(x: 0, y: 0, width: panelWidth, height: 640)
+        }
 
-        panel = EdgePanel(contentRect: offscreenFrame,
-                          styleMask: [.borderless],
-                          backing: .buffered, defer: false)
-        panel.level = .floating
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        let created = EdgePanel(contentRect: initialFrame,
+                                styleMask: [.borderless],
+                                backing: .buffered, defer: false)
+        created.level = .floating
+        created.isOpaque = false
+        created.backgroundColor = .clear
+        created.hasShadow = true
+        created.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
         let root = ContentView()
             .environmentObject(vm)
             .environmentObject(settings)
             .environmentObject(focusTimer)
         let hosting = NSHostingView(rootView: root)
-        hosting.frame = panel.contentView!.bounds
+        hosting.sizingOptions = []
+        hosting.frame = created.contentLayoutRect
         hosting.autoresizingMask = [.width, .height]
-        panel.contentView = hosting
+        created.contentView = hosting
+        panel = created
+        return created
     }
 
     private func setupMouseMonitor() {
         globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
             self?.handleMouseMoved()
         }
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved) { [weak self] event in
+            self?.handleMouseMoved()
+            return event
+        }
     }
 
     private func setupOutsideClickMonitor() {
         globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self, self.isVisible, self.settings.windowStyle == .menuBarPopover, !self.settings.isPinned else {
+            guard let self, self.isVisible, self.activeStyle == .menuBarPopover, !self.settings.isPinned,
+                  let panel = self.panel else {
                 return
             }
+            if self.hasActiveModalOrChildWindow(for: panel) { return }
             let mouse = NSEvent.mouseLocation
-            if !self.panel.frame.contains(mouse) {
+            // Do not dismiss on mouseDown over the status bar button itself (otherwise mouseUp immediately re-opens it).
+            if let anchorFrame = self.statusAnchorButton?.window?.frame, anchorFrame.contains(mouse) {
+                return
+            }
+            if !panel.frame.contains(mouse) {
                 self.hidePanel()
             }
         }
@@ -119,9 +159,9 @@ class EdgePanelController {
         let inEdgeZone: Bool
         switch settings.panelEdge {
         case .right:
-            inEdgeZone = mouse.x >= screen.frame.maxX - edgeHoverWidth
+            inEdgeZone = mouse.x >= screen.frame.maxX - edgeHoverWidth && !hasAdjacentScreen(on: .right, of: screen, atY: mouse.y)
         case .left:
-            inEdgeZone = mouse.x <= screen.frame.minX + edgeHoverWidth
+            inEdgeZone = mouse.x <= screen.frame.minX + edgeHoverWidth && !hasAdjacentScreen(on: .left, of: screen, atY: mouse.y)
         }
 
         if inEdgeZone {
@@ -129,16 +169,20 @@ class EdgePanelController {
             if settings.pauseEdgeInFullscreen && isFullscreenSpace(on: screen) {
                 return
             }
-            hideWorkItem?.cancel()
+            cancelHideWorkItem()
             scheduleShow(on: screen)
         } else {
-            showWorkItem?.cancel()
-            if isVisible && !settings.isPinned {
+            cancelShowWorkItem()
+            if isVisible && !settings.isPinned, let panel {
+                if hasActiveModalOrChildWindow(for: panel) {
+                    cancelHideWorkItem()
+                    return
+                }
                 let expanded = panel.frame.insetBy(dx: -30, dy: -30)
                 if !expanded.contains(mouse) {
                     scheduleHide()
                 } else {
-                    hideWorkItem?.cancel()
+                    cancelHideWorkItem()
                 }
             }
         }
@@ -170,16 +214,19 @@ class EdgePanelController {
     private func showPanel(on targetScreen: NSScreen? = nil) {
         guard !isVisible else { return }
         guard let screen = targetScreen ?? screenForPanel() else { return }
+        let panel = setupPanel()
 
         let edge = settings.panelEdge
+        let style = settings.windowStyle
         isVisible = true
         activeScreen = screen
         activeEdge = edge
+        activeStyle = style
 
         let sf = screen.visibleFrame
         let height = panelHeight(for: screen)
 
-        if settings.windowStyle == .menuBarPopover {
+        if style == .menuBarPopover {
             let popFrame = popoverFrame(for: screen, height: min(height, 640))
             panel.alphaValue = 0
             panel.setFrame(NSRect(x: popFrame.origin.x, y: popFrame.origin.y + 8, width: popFrame.width, height: popFrame.height), display: false)
@@ -216,21 +263,21 @@ class EdgePanelController {
     }
 
     private func hidePanel() {
-        showWorkItem?.cancel()
-        showWorkItem = nil
-        guard isVisible else { return }
+        cancelShowWorkItem()
+        cancelHideWorkItem()
+        guard isVisible, let panel else { return }
         isVisible = false
         NotificationCenter.default.post(name: .calendarTodoPanelWillHide, object: nil)
 
-        if settings.windowStyle == .menuBarPopover {
+        if activeStyle == .menuBarPopover {
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.16
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
                 panel.animator().alphaValue = 0
             }, completionHandler: { [weak self] in
                 guard let self, !self.isVisible else { return }
-                self.panel.orderOut(nil)
-                self.panel.alphaValue = 1
+                panel.orderOut(nil)
+                panel.alphaValue = 1
                 self.activeScreen = nil
             })
             return
@@ -244,20 +291,26 @@ class EdgePanelController {
         let hiddenFrame = NSRect(x: hiddenOriginX(for: screen, edge: activeEdge),
                                  y: panel.frame.origin.y,
                                  width: panelWidth, height: panel.frame.height)
+        let fadeOut = hasAdjacentScreen(on: activeEdge, of: screen, atY: panel.frame.midY)
 
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.22
             ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
             panel.animator().setFrame(hiddenFrame, display: true)
+            if fadeOut {
+                panel.animator().alphaValue = 0
+            }
         }, completionHandler: { [weak self] in
             guard let self, !self.isVisible else { return }
-            self.panel.orderOut(nil)
+            panel.orderOut(nil)
+            panel.alphaValue = 1
             self.activeScreen = nil
         })
     }
 
     deinit {
         if let m = globalMouseMonitor { NSEvent.removeMonitor(m) }
+        if let l = localMouseMonitor { NSEvent.removeMonitor(l) }
         if let c = globalClickMonitor { NSEvent.removeMonitor(c) }
         if let hideObserver { NotificationCenter.default.removeObserver(hideObserver) }
         showWorkItem?.cancel()
@@ -289,14 +342,47 @@ class EdgePanelController {
         }
     }
 
+    private func hasAdjacentScreen(on edge: PanelEdge, of screen: NSScreen, atY y: CGFloat) -> Bool {
+        NSScreen.screens.contains { other in
+            guard other !== screen else { return false }
+            let verticalOverlap = y >= other.frame.minY && y <= other.frame.maxY
+            guard verticalOverlap else { return false }
+            switch edge {
+            case .right: return abs(other.frame.minX - screen.frame.maxX) <= 2
+            case .left: return abs(other.frame.maxX - screen.frame.minX) <= 2
+            }
+        }
+    }
+
     private func isFullscreenSpace(on screen: NSScreen) -> Bool {
-        // In a native macOS fullscreen space, the menu bar is hidden so visibleFrame reaches the top of frame.
+        // Avoid false positives when macOS "Auto-hide menu bar" is enabled: check for an actual full-screen window.
         let topInset = screen.frame.maxY - screen.visibleFrame.maxY
-        return topInset < 2
+        guard topInset < 2 else { return false }
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return false
+        }
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
+        let screenTopLeftY = primaryHeight - screen.frame.maxY
+        let targetRect = CGRect(x: screen.frame.minX, y: screenTopLeftY, width: screen.frame.width, height: screen.frame.height)
+        for info in list {
+            guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
+                  let boundsDict = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict) else {
+                continue
+            }
+            if abs(bounds.minX - targetRect.minX) <= 2,
+               abs(bounds.minY - targetRect.minY) <= 2,
+               abs(bounds.width - targetRect.width) <= 2,
+               abs(bounds.height - targetRect.height) <= 2 {
+                return true
+            }
+        }
+        return false
     }
 
     private func panelHeight(for screen: NSScreen) -> CGFloat {
-        min(max(screen.visibleFrame.height * 0.78, 640), 720)
+        let maxAvailable = max(360, screen.visibleFrame.height - 16)
+        return min(max(screen.visibleFrame.height * 0.78, min(640, maxAvailable)), min(720, maxAvailable))
     }
 
     private func screenForPanel() -> NSScreen? {

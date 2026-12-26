@@ -13,10 +13,11 @@ enum URLCommand: Equatable {
         let host = (url.host ?? "").lowercased()
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let query = Dictionary(
-            uniqueKeysWithValues: (components?.queryItems ?? []).compactMap { item -> (String, String)? in
+            (components?.queryItems ?? []).compactMap { item -> (String, String)? in
                 guard let value = item.value else { return nil }
                 return (item.name.lowercased(), value)
-            }
+            },
+            uniquingKeysWith: { _, last in last }
         )
 
         switch host {

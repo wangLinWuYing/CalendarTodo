@@ -43,12 +43,14 @@ class AppViewModel: ObservableObject {
     @Published var remindersAccess: CalendarAccessState = .unknown
     @Published var lastCalendarRefresh: Date?
     @Published var lastRemindersRefresh: Date?
+    @Published var lastSyncError: String?
     @Published var dayTick: Date = Date()
 
     private let todosKey = "todos_data"
     private let userDefaults: UserDefaults
     private weak var settings: AppSettings?
     private let eventStore = EKEventStore()
+    private var remindersFetchGeneration: Int = 0
     private var storeObserver: NSObjectProtocol?
     private var dayChangeObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
@@ -183,7 +185,10 @@ class AppViewModel: ObservableObject {
     }
 
     func refreshAll() {
-        dayTick = Date()
+        let now = Date()
+        if !Calendar.current.isDate(dayTick, inSameDayAs: now) {
+            dayTick = now
+        }
         refreshCalendar()
         refreshReminders()
     }
@@ -191,26 +196,31 @@ class AppViewModel: ObservableObject {
     func fetchEvents() {
         let cal = Calendar.current
         let todayStart = cal.startOfDay(for: Date())
-        let start = cal.date(byAdding: .day, value: -30, to: todayStart)!
-        let end = cal.date(byAdding: .day, value: 90, to: todayStart)!
+        let start = cal.date(byAdding: .day, value: -30, to: todayStart) ?? todayStart
+        let end = cal.date(byAdding: .day, value: 90, to: todayStart) ?? todayStart
         let pred = eventStore.predicateForEvents(withStart: start, end: end, calendars: nil)
 
         availableCalendars = eventStore.calendars(for: .event)
             .map { CalendarSourceInfo(id: $0.calendarIdentifier, title: $0.title, colorHex: nil) }
             .sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
 
-        calendarEvents = eventStore.events(matching: pred).map {
-            CalendarEvent(id: $0.eventIdentifier ?? UUID().uuidString,
-                          title: $0.title ?? "(无标题)",
-                          startDate: $0.startDate,
-                          endDate: $0.endDate,
-                          isAllDay: $0.isAllDay,
-                          calendar: $0.calendar?.title ?? "",
-                          calendarIdentifier: $0.calendar?.calendarIdentifier ?? "",
-                          color: $0.calendar?.cgColor,
-                          location: $0.location ?? "",
-                          notes: $0.notes ?? "",
-                          url: $0.url)
+        calendarEvents = eventStore.events(matching: pred).map { ek in
+            let rawID = ek.eventIdentifier ?? UUID().uuidString
+            let occurrenceID = "\(rawID)_\(Int(ek.startDate.timeIntervalSince1970))"
+            return CalendarEvent(
+                id: occurrenceID,
+                eventIdentifier: rawID,
+                title: ek.title ?? "(无标题)",
+                startDate: ek.startDate,
+                endDate: ek.endDate,
+                isAllDay: ek.isAllDay,
+                calendar: ek.calendar?.title ?? "",
+                calendarIdentifier: ek.calendar?.calendarIdentifier ?? "",
+                color: ek.calendar?.cgColor,
+                location: ek.location ?? "",
+                notes: ek.notes ?? "",
+                url: ek.url
+            )
         }.sorted { $0.startDate < $1.startDate }
         calendarAccess = .granted
         lastCalendarRefresh = Date()
@@ -300,11 +310,13 @@ class AppViewModel: ObservableObject {
             .map { ReminderListInfo(id: $0.calendarIdentifier, title: $0.title) }
             .sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
 
+        remindersFetchGeneration += 1
+        let generation = remindersFetchGeneration
+
         let now = Date()
         let past = Calendar.current.date(byAdding: .day, value: -30, to: now)
-        let future = Calendar.current.date(byAdding: .day, value: 90, to: now)
-        let incomplete = eventStore.predicateForIncompleteReminders(withDueDateStarting: nil, ending: future, calendars: nil)
-        let completed = eventStore.predicateForCompletedReminders(withCompletionDateStarting: past, ending: now, calendars: nil)
+        let incomplete = eventStore.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
+        let completed = eventStore.predicateForCompletedReminders(withCompletionDateStarting: past, ending: now.addingTimeInterval(60), calendars: nil)
 
         let group = DispatchGroup()
         let lock = DispatchQueue(label: "CalendarTodo.reminders.fetch")
@@ -323,10 +335,16 @@ class AppViewModel: ObservableObject {
         }
 
         group.notify(queue: .main) { [weak self] in
-            guard let self else { return }
+            guard let self, self.remindersFetchGeneration == generation else { return }
+            let existingIDByReminder = self.todos.reduce(into: [String: UUID]()) { dict, todo in
+                if let rid = todo.reminderIdentifier {
+                    dict[rid] = todo.id
+                }
+            }
             let remoteItems = fetched
                 .reduce(into: [String: TodoItem]()) { result, reminder in
-                    result[reminder.calendarItemIdentifier] = self.todoItem(from: reminder)
+                    let rid = reminder.calendarItemIdentifier
+                    result[rid] = self.todoItem(from: reminder, existingID: existingIDByReminder[rid])
                 }
                 .values
             let localOnly = self.todos.filter { $0.reminderIdentifier == nil }
@@ -466,12 +484,25 @@ class AppViewModel: ObservableObject {
         event.endDate = isAllDay ? startDate : max(endDate, startDate.addingTimeInterval(900))
         do {
             try eventStore.save(event, span: .thisEvent, commit: true)
+            lastSyncError = nil
             fetchEvents()
             return true
         } catch {
-            calendarAccess = .failed("写入日历失败：\(error.localizedDescription)")
+            lastSyncError = "写入日历失败：\(error.localizedDescription)"
             return false
         }
+    }
+
+    private func findEKEvent(for event: CalendarEvent) -> EKEvent? {
+        let searchStart = event.startDate.addingTimeInterval(-60)
+        let searchEnd = event.endDate.addingTimeInterval(60)
+        let pred = eventStore.predicateForEvents(withStart: searchStart, end: searchEnd, calendars: nil)
+        if let exact = eventStore.events(matching: pred).first(where: {
+            $0.eventIdentifier == event.eventIdentifier && abs($0.startDate.timeIntervalSince(event.startDate)) < 2
+        }) {
+            return exact
+        }
+        return eventStore.event(withIdentifier: event.eventIdentifier)
     }
 
     @discardableResult
@@ -484,13 +515,37 @@ class AppViewModel: ObservableObject {
         notes: String,
         isAllDay: Bool
     ) -> Bool {
-        if let idx = calendarEvents.firstIndex(where: { $0.id == id }) {
-            let old = calendarEvents[idx]
+        let existingIdx = calendarEvents.firstIndex(where: { $0.id == id || $0.eventIdentifier == id })
+        let existing = existingIdx.map { calendarEvents[$0] }
+        let safeEnd = isAllDay ? startDate : max(endDate, startDate.addingTimeInterval(900))
+
+        if case .granted = calendarAccess,
+           let ekEvent = existing.flatMap({ findEKEvent(for: $0) }) ?? eventStore.event(withIdentifier: id) {
+            ekEvent.title = title
+            ekEvent.location = location.isEmpty ? nil : location
+            ekEvent.notes = notes.isEmpty ? nil : notes
+            ekEvent.isAllDay = isAllDay
+            ekEvent.startDate = startDate
+            ekEvent.endDate = safeEnd
+            do {
+                try eventStore.save(ekEvent, span: .thisEvent, commit: true)
+                lastSyncError = nil
+                fetchEvents()
+                return true
+            } catch {
+                lastSyncError = "更新日程失败：\(error.localizedDescription)"
+                return false
+            }
+        }
+
+        // Non-EventKit / unit-test in-memory fallback
+        if let idx = existingIdx, let old = existing {
             calendarEvents[idx] = CalendarEvent(
                 id: old.id,
+                eventIdentifier: old.eventIdentifier,
                 title: title,
                 startDate: startDate,
-                endDate: isAllDay ? startDate : max(endDate, startDate.addingTimeInterval(900)),
+                endDate: safeEnd,
                 isAllDay: isAllDay,
                 calendar: old.calendar,
                 calendarIdentifier: old.calendarIdentifier,
@@ -500,34 +555,18 @@ class AppViewModel: ObservableObject {
                 url: old.url
             )
             calendarEvents.sort { $0.startDate < $1.startDate }
-        }
-        guard case .granted = calendarAccess,
-              let ekEvent = eventStore.event(withIdentifier: id) else {
             syncWidgetSnapshot()
             return true
         }
-        ekEvent.title = title
-        ekEvent.location = location.isEmpty ? nil : location
-        ekEvent.notes = notes.isEmpty ? nil : notes
-        ekEvent.isAllDay = isAllDay
-        ekEvent.startDate = startDate
-        ekEvent.endDate = isAllDay ? startDate : max(endDate, startDate.addingTimeInterval(900))
-        do {
-            try eventStore.save(ekEvent, span: .thisEvent, commit: true)
-            fetchEvents()
-            return true
-        } catch {
-            calendarAccess = .failed("更新日程失败：\(error.localizedDescription)")
-            return false
-        }
+        return false
     }
 
     @discardableResult
     func rescheduleCalendarEvent(id: String, newStart: Date) -> Bool {
-        guard let existing = calendarEvents.first(where: { $0.id == id }) else { return false }
+        guard let existing = calendarEvents.first(where: { $0.id == id || $0.eventIdentifier == id }) else { return false }
         let duration = max(900, existing.endDate.timeIntervalSince(existing.startDate))
         return updateCalendarEvent(
-            id: id,
+            id: existing.id,
             title: existing.title,
             startDate: newStart,
             endDate: newStart.addingTimeInterval(duration),
@@ -539,17 +578,21 @@ class AppViewModel: ObservableObject {
 
     @discardableResult
     func deleteCalendarEvent(id: String) -> Bool {
-        calendarEvents.removeAll { $0.id == id }
-        if case .granted = calendarAccess, let ekEvent = eventStore.event(withIdentifier: id) {
+        let existing = calendarEvents.first(where: { $0.id == id || $0.eventIdentifier == id })
+        if case .granted = calendarAccess,
+           let ekEvent = existing.flatMap({ findEKEvent(for: $0) }) ?? eventStore.event(withIdentifier: id) {
             do {
                 try eventStore.remove(ekEvent, span: .thisEvent, commit: true)
+                lastSyncError = nil
                 fetchEvents()
                 return true
             } catch {
-                calendarAccess = .failed("删除日程失败：\(error.localizedDescription)")
+                lastSyncError = "删除日程失败：\(error.localizedDescription)"
                 return false
             }
         }
+        guard existing != nil else { return false }
+        calendarEvents.removeAll { $0.id == id || $0.eventIdentifier == id }
         syncWidgetSnapshot()
         return true
     }
@@ -613,9 +656,10 @@ class AppViewModel: ObservableObject {
         return false
     }
 
-    private func todoItem(from reminder: EKReminder) -> TodoItem {
+    private func todoItem(from reminder: EKReminder, existingID: UUID? = nil) -> TodoItem {
         let rawTitle = reminder.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return TodoItem(title: rawTitle.isEmpty ? "(无标题)" : rawTitle,
+        return TodoItem(id: existingID ?? UUID(),
+                        title: rawTitle.isEmpty ? "(无标题)" : rawTitle,
                         notes: reminder.notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
                         date: reminderDate(reminder),
                         priority: priority(from: reminder.priority),
@@ -628,10 +672,14 @@ class AppViewModel: ObservableObject {
     }
 
     private func reminderDate(_ reminder: EKReminder) -> Date {
-        reminder.dueDateComponents?.date
-            ?? reminder.startDateComponents?.date
-            ?? reminder.creationDate
-            ?? Date()
+        let cal = Calendar.current
+        if let due = reminder.dueDateComponents, let d = due.date ?? cal.date(from: due) {
+            return d
+        }
+        if let start = reminder.startDateComponents, let d = start.date ?? cal.date(from: start) {
+            return d
+        }
+        return reminder.creationDate ?? Date()
     }
 
     private func makeReminder(title: String, notes: String, date: Date, priority: Priority, listIdentifier: String? = nil, recurrence: RecurrenceRuleOption = .none) -> EKReminder? {
@@ -652,7 +700,10 @@ class AppViewModel: ObservableObject {
     private func apply(title: String, notes: String, date: Date, priority: Priority, completed: Bool, recurrence: RecurrenceRuleOption = .none, to reminder: EKReminder) {
         reminder.title = title
         reminder.notes = notes.isEmpty ? nil : notes
-        reminder.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        var comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        comps.calendar = Calendar.current
+        comps.timeZone = TimeZone.current
+        reminder.dueDateComponents = comps
         reminder.priority = reminderPriority(from: priority)
         reminder.isCompleted = completed
         reminder.recurrenceRules = ekRecurrenceRule(from: recurrence).map { [$0] }

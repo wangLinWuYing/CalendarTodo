@@ -10,10 +10,16 @@ class VoiceRecognizer: ObservableObject {
     private var recognizer: SFSpeechRecognizer?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
-    private let engine = AVAudioEngine()
+    private var engine: AVAudioEngine?
+    private var tapInstalled = false
+    private var isRequestingAuth = false
 
     init() {
         recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+    }
+
+    deinit {
+        stop()
     }
 
     func toggle() {
@@ -21,38 +27,61 @@ class VoiceRecognizer: ObservableObject {
     }
 
     private func start() {
+        guard !isRecording, !isRequestingAuth else { return }
+        isRequestingAuth = true
         SFSpeechRecognizer.requestAuthorization { [weak self] status in
             DispatchQueue.main.async {
+                guard let self else { return }
+                self.isRequestingAuth = false
                 guard status == .authorized else {
-                    self?.error = "需要语音识别权限"
+                    self.error = "需要语音识别权限"
                     return
                 }
-                self?.beginRecording()
+                self.beginRecording()
             }
         }
     }
 
     private func beginRecording() {
+        guard !isRecording else { return }
+        guard let recognizer, recognizer.isAvailable else {
+            error = "语音识别当前不可用"
+            return
+        }
         transcript = ""
         error = ""
-        let node = engine.inputNode
-        request = SFSpeechAudioBufferRecognitionRequest()
-        guard let request else { return }
-        request.shouldReportPartialResults = true
-        task = recognizer?.recognitionTask(with: request) { [weak self] result, err in
-            if let result {
-                DispatchQueue.main.async { self?.transcript = result.bestTranscription.formattedString }
-            }
-            if err != nil || result?.isFinal == true {
-                self?.stop()
-            }
-        }
+
+        let audioEngine = AVAudioEngine()
+        let node = audioEngine.inputNode
         let fmt = node.outputFormat(forBus: 0)
-        node.installTap(onBus: 0, bufferSize: 1024, format: fmt) { buf, _ in
-            request.append(buf)
+        guard fmt.channelCount > 0, fmt.sampleRate > 0 else {
+            error = "未检测到可用麦克风"
+            return
         }
+
+        let req = SFSpeechAudioBufferRecognitionRequest()
+        req.shouldReportPartialResults = true
+        self.engine = audioEngine
+        self.request = req
+
+        task = recognizer.recognitionTask(with: req) { [weak self] result, err in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if let result {
+                    self.transcript = result.bestTranscription.formattedString
+                }
+                if err != nil || result?.isFinal == true {
+                    self.stop()
+                }
+            }
+        }
+        node.installTap(onBus: 0, bufferSize: 1024, format: fmt) { buf, _ in
+            req.append(buf)
+        }
+        tapInstalled = true
+
         do {
-            try engine.start()
+            try audioEngine.start()
             isRecording = true
         } catch {
             self.error = "麦克风启动失败"
@@ -61,15 +90,32 @@ class VoiceRecognizer: ObservableObject {
     }
 
     func stop() {
-        if engine.isRunning {
-            engine.stop()
+        let teardown = { [weak self] in
+            guard let self else { return }
+            guard self.isRecording || self.tapInstalled || self.request != nil || self.task != nil || self.engine != nil else {
+                return
+            }
+            if let engine = self.engine {
+                if engine.isRunning {
+                    engine.stop()
+                }
+                if self.tapInstalled {
+                    engine.inputNode.removeTap(onBus: 0)
+                    self.tapInstalled = false
+                }
+            }
+            self.request?.endAudio()
+            self.task?.cancel()
+            self.request = nil
+            self.task = nil
+            self.engine = nil
+            self.isRecording = false
         }
-        engine.inputNode.removeTap(onBus: 0)
-        request?.endAudio()
-        task?.cancel()
-        request = nil
-        task = nil
-        DispatchQueue.main.async { self.isRecording = false }
+        if Thread.isMainThread {
+            teardown()
+        } else {
+            DispatchQueue.main.async(execute: teardown)
+        }
     }
 }
 

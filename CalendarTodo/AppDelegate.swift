@@ -69,6 +69,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         statusBarTimer?.invalidate()
         hotKeyManager.unregister()
+        focusTimer?.stop()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -98,7 +99,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             }
         case .addTodo(let rawText):
             let parsed = NaturalLanguageTodoParser.parse(rawText)
-            vm?.addTodo(title: parsed.title, date: parsed.date ?? Date(), priority: parsed.priority ?? .none)
+            vm?.addTodo(
+                title: parsed.title,
+                date: parsed.date ?? Date(),
+                priority: parsed.priority ?? .none,
+                recurrence: parsed.recurrence ?? .none
+            )
             panelController?.showFromLaunch()
             NotificationCenter.default.post(name: .calendarTodoSelectTab, object: AppTab.todos)
         case .toggleTodo(let id):

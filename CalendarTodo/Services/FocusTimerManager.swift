@@ -80,6 +80,10 @@ final class FocusTimerManager: ObservableObject {
     }
 
     func start(todo: TodoItem, durationMinutes: Int = 25) {
+        if phase == .focus, !didCompleteSession, let previous = activeTodo {
+            let elapsed = max(0, totalSeconds - remainingSeconds)
+            SuiteBridge.postFocusEnded(project: previous.title, elapsedSeconds: elapsed, completed: false)
+        }
         timer?.invalidate()
         let seconds = max(1, durationMinutes) * 60
         phase = .focus
@@ -98,6 +102,8 @@ final class FocusTimerManager: ObservableObject {
 
     func startShortBreak(minutes: Int = 5) {
         timer?.invalidate()
+        ambientNoise.stop()
+        isAmbientNoiseEnabled = false
         let seconds = max(1, minutes) * 60
         phase = .shortBreak
         totalSeconds = seconds
@@ -159,9 +165,11 @@ final class FocusTimerManager: ObservableObject {
 
     private func startTicking() {
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             self?.tick()
         }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
     }
 
     private func completeSession() {
@@ -197,17 +205,18 @@ final class FocusTimerManager: ObservableObject {
 
     private func sendCompletionNotification() {
         guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        let completedPhase = phase
+        let completedTitle = activeTodo?.title ?? "当前待办"
         let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, _ in
-            guard granted, let self else { return }
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
             let content = UNMutableNotificationContent()
-            if self.phase == .shortBreak {
+            if completedPhase == .shortBreak {
                 content.title = "短休结束"
                 content.body = "准备好进入下一轮专注了吗？"
             } else {
-                let title = self.activeTodo?.title ?? "当前待办"
                 content.title = "专注时间完成"
-                content.body = "已完成「\(title)」的专注时段，记得勾选完成或休息 5 分钟。"
+                content.body = "已完成「\(completedTitle)」的专注时段，记得勾选完成或休息 5 分钟。"
             }
             content.sound = .default
             let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)

@@ -247,7 +247,13 @@ struct SettingsView: View {
                             ForEach(vm.availableCalendars) { cal in
                                 Toggle(cal.title, isOn: Binding(
                                     get: { settings.isCalendarVisible(cal.id) },
-                                    set: { _ in settings.toggleCalendarVisibility(cal.id) }
+                                    set: { visible in
+                                        if visible {
+                                            settings.hiddenCalendarIDs.remove(cal.id)
+                                        } else {
+                                            settings.hiddenCalendarIDs.insert(cal.id)
+                                        }
+                                    }
                                 ))
                                 .font(.system(size: 12))
                             }
@@ -409,6 +415,7 @@ struct SettingsView: View {
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue + 1)
         if panel.runModal() == .OK, let url = panel.url {
             settings.markWriteExportFolder = url.path
         }

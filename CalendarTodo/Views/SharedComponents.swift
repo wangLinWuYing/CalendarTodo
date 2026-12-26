@@ -355,7 +355,7 @@ struct TodoDetailRow: View {
                 }
             }
             Spacer()
-            if isHovered {
+            if isHovered || showTimeBlock {
                 HStack(spacing: 4) {
                     if !item.isCompleted {
                         Button(action: {
