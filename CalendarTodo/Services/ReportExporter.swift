@@ -6,6 +6,8 @@ enum ReportExporter {
         events: [CalendarEvent],
         todos: [TodoItem],
         focusStats: FocusDayStats,
+        activitySnapshot: ActivityLoggerBridgeSnapshot? = nil,
+        markWriteSnapshot: MarkWriteBridgeSnapshot? = nil,
         language: AppLanguage = .zh
     ) -> String {
         let df = DateFormatter()
@@ -45,6 +47,17 @@ enum ReportExporter {
                     lines.append("- \(t) \(e.title)")
                 }
             }
+            if let activity = activitySnapshot {
+                lines.append("")
+                lines.append("## ActivityLogger Rhythm")
+                lines.append("- Active Today: \(TimeInsightsAnalyzer.formatDuration(activity.todayActiveMinutes, language: .en)) · \(activity.operations) ops")
+                lines.append("- 7d Focus Blocks: \(activity.focusBlockCount) (\(TimeInsightsAnalyzer.formatDuration(activity.focusMinutes, language: .en)))")
+            }
+            if let mw = markWriteSnapshot {
+                lines.append("")
+                lines.append("## MarkWrite Output")
+                lines.append("- \(mw.workspaceName) / \(mw.activeDocumentName): +\(mw.todayWordsDelta) words today")
+            }
         } else {
             lines.append("# 日报总结（\(dateStr)）")
             lines.append("")
@@ -70,6 +83,18 @@ enum ReportExporter {
                     let t = e.isAllDay ? "全天" : "\(tf.string(from: e.startDate))-\(tf.string(from: e.endDate))"
                     lines.append("- \(t) \(e.title)")
                 }
+            }
+            if let activity = activitySnapshot {
+                lines.append("")
+                lines.append("## ActivityLogger 今日节奏")
+                lines.append("- 今日活跃：\(TimeInsightsAnalyzer.formatDuration(activity.todayActiveMinutes, language: .zh))（\(activity.operations) 次操作）")
+                lines.append("- 近 7 天专注块：\(activity.focusBlockCount) 段（共 \(TimeInsightsAnalyzer.formatDuration(activity.focusMinutes, language: .zh))）")
+            }
+            if let mw = markWriteSnapshot {
+                lines.append("")
+                lines.append("## MarkWrite 创作产出")
+                lines.append("- 当前文稿：\(mw.workspaceName) · \(mw.activeDocumentName)")
+                lines.append("- 今日净增字数：+\(mw.todayWordsDelta) 字（全文 \(mw.activeDocumentWords) 字）")
             }
         }
         return lines.joined(separator: "\n")

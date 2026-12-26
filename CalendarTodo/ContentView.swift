@@ -84,6 +84,7 @@ struct ContentView: View {
             RoundedRectangle(cornerRadius: 24)
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         )
+        .tint(Color(red: 0.875, green: 0.420, blue: 0.153))
         .preferredColorScheme(settings.appearanceMode.colorScheme)
         .simultaneousGesture(
             DragGesture(minimumDistance: 24)

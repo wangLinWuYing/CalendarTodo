@@ -102,6 +102,9 @@ struct CalendarTodoWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: CalendarTodoEntry
 
+    private static let amberPersimmon = Color(red: 0.875, green: 0.420, blue: 0.153)
+    private static let pineJade = Color(red: 0.118, green: 0.549, blue: 0.463)
+
     private var snap: CalendarTodoWidgetSnapshot { entry.snapshot }
 
     var body: some View {
@@ -112,33 +115,37 @@ struct CalendarTodoWidgetView: View {
                 mediumLayout
             }
         }
+        .tint(Self.amberPersimmon)
         .widgetURL(URL(string: "calendartodo://today"))
         .containerBackground(.fill.tertiary, for: .widget)
     }
 
     private var smallLayout: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(Self.amberPersimmon)
+                    .frame(width: 7, height: 7)
                 Text(entry.date, format: .dateTime.locale(Locale(identifier: "zh_CN")).month().day())
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 13, weight: .semibold))
                 Spacer()
                 Text("\(snap.completedToday)/\(snap.totalToday)")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(.accentColor)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundColor(Self.amberPersimmon)
             }
 
             if let nextEvent = snap.events.first(where: { !$0.isAllDay && $0.endDate > entry.date }) ?? snap.events.first {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(timeLabel(nextEvent))
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(.blue)
+                        .foregroundColor(Self.amberPersimmon)
                     Text(nextEvent.title)
                         .font(.system(size: 12, weight: .medium))
                         .lineLimit(1)
                 }
                 .padding(7)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                .background(Self.amberPersimmon.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
             }
 
             let pending = snap.todos.filter { !$0.isCompleted }.prefix(2)
@@ -170,12 +177,12 @@ struct CalendarTodoWidgetView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 5) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.blue)
+                    Circle()
+                        .fill(Self.amberPersimmon)
+                        .frame(width: 7, height: 7)
                     Text("今日日程")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.primary)
                 }
 
                 if snap.events.isEmpty {
@@ -205,10 +212,10 @@ struct CalendarTodoWidgetView: View {
                 HStack {
                     Image(systemName: "checkmark.circle")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.green)
+                        .foregroundColor(Self.pineJade)
                     Text("待办 \(snap.completedToday)/\(snap.totalToday)")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.primary)
                 }
 
                 let pending = snap.todos.filter { !$0.isCompleted }.prefix(3)

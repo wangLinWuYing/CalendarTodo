@@ -23,9 +23,38 @@ struct ActivityLoggerBridgeSnapshot: Codable, Equatable {
     let focusSeconds: Int
     let topCategories: [CategoryStat]
     let last7Days: [DayPoint]
+    let hourlyActiveMinutes: [Int]?
+
+    init(
+        version: Int,
+        updatedAt: String,
+        today: String,
+        operations: Int,
+        activeSeconds: Int,
+        focusBlockCount: Int,
+        focusSeconds: Int,
+        topCategories: [CategoryStat],
+        last7Days: [DayPoint],
+        hourlyActiveMinutes: [Int]? = nil
+    ) {
+        self.version = version
+        self.updatedAt = updatedAt
+        self.today = today
+        self.operations = operations
+        self.activeSeconds = activeSeconds
+        self.focusBlockCount = focusBlockCount
+        self.focusSeconds = focusSeconds
+        self.topCategories = topCategories
+        self.last7Days = last7Days
+        self.hourlyActiveMinutes = hourlyActiveMinutes
+    }
 
     var total7DayActiveMinutes: Int {
         last7Days.reduce(0) { $0 + $1.activeSeconds } / 60
+    }
+
+    var todayActiveMinutes: Int {
+        activeSeconds / 60
     }
 
     var focusMinutes: Int {

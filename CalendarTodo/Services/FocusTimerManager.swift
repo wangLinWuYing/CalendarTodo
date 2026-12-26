@@ -90,6 +90,10 @@ final class FocusTimerManager: ObservableObject {
         isRunning = true
         startTicking()
         SuiteBridge.postFocusStarted(project: todo.title, minutes: durationMinutes)
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+           let binding = MarkWriteChapterParser.parse(from: todo.notes, countWords: false) {
+            SuiteBridge.openInMarkWrite(binding.fileURL)
+        }
     }
 
     func startShortBreak(minutes: Int = 5) {

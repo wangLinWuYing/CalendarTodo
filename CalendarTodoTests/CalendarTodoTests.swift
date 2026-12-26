@@ -708,7 +708,8 @@ final class CalendarTodoTests: XCTestCase {
             ],
             last7Days: [
                 .init(day: todayKey, operations: 1280, activeSeconds: 75600)
-            ]
+            ],
+            hourlyActiveMinutes: [0,0,0,0,0,0,0,0,12,48,54,42,15,20,52,58,46,34,12,8,38,44,24,6]
         )
         let insightsView = InsightsView(isPresented: .constant(true), previewActivitySnapshot: mockActivity)
             .environmentObject(mockVM)
@@ -766,6 +767,19 @@ final class CalendarTodoTests: XCTestCase {
         XCTAssertTrue(md.contains("MarkWrite 创作产出"))
         XCTAssertTrue(md.contains("潮汐邮局"))
         XCTAssertTrue(md.contains("+1280 字"))
+
+        // 今日收工手记（三方数据融合）
+        let dailyMD = ReportExporter.dailyMarkdown(
+            events: [],
+            todos: [],
+            focusStats: FocusDayStats(sessions: 2, totalMinutes: 50),
+            activitySnapshot: activity,
+            markWriteSnapshot: markWrite,
+            language: .zh
+        )
+        XCTAssertTrue(dailyMD.contains("ActivityLogger 今日节奏"))
+        XCTAssertTrue(dailyMD.contains("MarkWrite 创作产出"))
+        XCTAssertTrue(dailyMD.contains("+1280 字"))
 
         let openURL = SuiteBridge.markWriteOpenURL(for: URL(fileURLWithPath: "/tmp/周报.md"))
         XCTAssertEqual(openURL?.scheme, "markwrite")

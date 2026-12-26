@@ -295,7 +295,7 @@ struct SettingsView: View {
                             HStack {
                                 Text("发现新版本 v\(version)")
                                     .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(.blue)
+                                    .foregroundColor(.accentColor)
                                 Spacer()
                                 Button("前往下载") {
                                     NSWorkspace.shared.open(url)
@@ -305,7 +305,7 @@ struct SettingsView: View {
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 4)
-                                .background(Color.blue, in: Capsule())
+                                .background(Color.accentColor, in: Capsule())
                             }
                         case .failed(let msg):
                             Text(msg)
@@ -347,9 +347,20 @@ struct SettingsView: View {
         }
     }
 
+    private func mineralColor(for scheme: String) -> Color {
+        switch scheme {
+        case "clipstack": return Color(red: 0.114, green: 0.435, blue: 0.886)
+        case "calendartodo": return Color(red: 0.875, green: 0.420, blue: 0.153)
+        case "markwrite": return Color(red: 0.784, green: 0.235, blue: 0.180)
+        case "activitylogger": return Color(red: 0.118, green: 0.549, blue: 0.463)
+        default: return .accentColor
+        }
+    }
+
     private func suiteMemberTile(scheme: String, name: String, symbol: String, isSelf: Bool = false) -> some View {
         let appURL = URL(string: "\(scheme)://").flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) }
         let installed = isSelf || appURL != nil
+        let dotColor = mineralColor(for: scheme)
         return Button {
             if let url = appURL, !isSelf {
                 NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
@@ -373,16 +384,19 @@ struct SettingsView: View {
                     .foregroundColor(installed ? .primary : .secondary)
                     .lineLimit(1)
                 Circle()
-                    .fill(isSelf ? Color.accentColor : (installed ? Color.green : Color.secondary.opacity(0.3)))
-                    .frame(width: 4.5, height: 4.5)
+                    .fill(installed ? dotColor : Color.secondary.opacity(0.3))
+                    .frame(width: 5, height: 5)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 7)
             .padding(.horizontal, 2)
-            .background(Color.primary.opacity(isSelf ? 0.07 : 0.035), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .background(
+                isSelf ? dotColor.opacity(0.09) : Color.primary.opacity(0.035),
+                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(isSelf ? 0.14 : 0.07), lineWidth: 0.5)
+                    .strokeBorder(isSelf ? dotColor.opacity(0.30) : Color.primary.opacity(0.07), lineWidth: isSelf ? 0.8 : 0.5)
             )
         }
         .buttonStyle(.plain)

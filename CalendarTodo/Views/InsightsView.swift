@@ -10,7 +10,13 @@ struct InsightsView: View {
 
     @State private var copiedWeekly = false
     @State private var exportedMarkWrite = false
+    @State private var exportedDailyNote = false
     @State private var exportError = ""
+
+    private static let amberPersimmon = Color(red: 0.875, green: 0.420, blue: 0.153)
+    private static let pineJade = Color(red: 0.118, green: 0.549, blue: 0.463)
+    private static let vermilion = Color(red: 0.784, green: 0.235, blue: 0.180)
+    private static let ultramarine = Color(red: 0.114, green: 0.435, blue: 0.886)
 
     private var lang: AppLanguage { settings.language }
 
@@ -60,19 +66,19 @@ struct InsightsView: View {
                 kpiCard(
                     title: L10n.t("会议时长", "Meetings", language: lang),
                     value: TimeInsightsAnalyzer.formatDuration(insights.totalMeetingMinutes, language: lang),
-                    color: .blue,
+                    color: Self.ultramarine,
                     icon: "video.fill"
                 )
                 kpiCard(
                     title: L10n.t("深度专注", "Focus", language: lang),
                     value: TimeInsightsAnalyzer.formatDuration(insights.totalFocusMinutes, language: lang),
-                    color: .orange,
+                    color: Self.amberPersimmon,
                     icon: "timer"
                 )
                 kpiCard(
                     title: L10n.t("待办完成率", "Done Rate", language: lang),
                     value: "\(Int(insights.completionRate * 100))%",
-                    color: .green,
+                    color: Self.pineJade,
                     icon: "checkmark.circle.fill"
                 )
             }
@@ -84,8 +90,8 @@ struct InsightsView: View {
                         .foregroundColor(.secondary)
                     Spacer()
                     HStack(spacing: 10) {
-                        legendDot(color: .blue, text: L10n.t("日程", "Events", language: lang))
-                        legendDot(color: .orange, text: L10n.t("专注", "Focus", language: lang))
+                        legendDot(color: Self.ultramarine, text: L10n.t("日程", "Events", language: lang))
+                        legendDot(color: Self.amberPersimmon, text: L10n.t("专注", "Focus", language: lang))
                     }
                 }
 
@@ -98,12 +104,12 @@ struct InsightsView: View {
                                 Spacer(minLength: 0)
                                 if day.focusMinutes > 0 {
                                     RoundedRectangle(cornerRadius: 4)
-                                        .fill(Color.orange)
+                                        .fill(Self.amberPersimmon)
                                         .frame(height: max(4, focusH))
                                 }
                                 if day.meetingMinutes > 0 {
                                     RoundedRectangle(cornerRadius: 4)
-                                        .fill(Color.blue)
+                                        .fill(Self.ultramarine)
                                         .frame(height: max(4, meetingH))
                                 }
                                 if day.meetingMinutes == 0 && day.focusMinutes == 0 {
@@ -120,7 +126,7 @@ struct InsightsView: View {
 
                             Text("\(day.completedTodos)/\(day.totalTodos)")
                                 .font(.system(size: 9, design: .monospaced))
-                                .foregroundColor(day.completedTodos > 0 ? .green : .secondary.opacity(0.6))
+                                .foregroundColor(day.completedTodos > 0 ? Self.pineJade : .secondary.opacity(0.6))
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -130,14 +136,14 @@ struct InsightsView: View {
             .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
 
             if let activity = activitySnapshot {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 7) {
                     HStack(spacing: 6) {
                         Image(systemName: "waveform.path.ecg")
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.indigo)
-                        Text(L10n.t("ActivityLogger 实际投入联动", "ActivityLogger Live Overlay", language: lang))
+                            .foregroundColor(Self.pineJade)
+                        Text(L10n.t("ActivityLogger 实际节奏对照", "ActivityLogger Live Rhythm", language: lang))
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.indigo)
+                            .foregroundColor(Self.pineJade)
                         Spacer()
                         Text(L10n.t(
                             "7 天活跃 \(TimeInsightsAnalyzer.formatDuration(activity.total7DayActiveMinutes, language: lang))",
@@ -160,66 +166,96 @@ struct InsightsView: View {
                         ForEach(activity.topCategories.prefix(2), id: \.name) { cat in
                             Text(cat.name)
                                 .font(.system(size: 10, weight: .medium))
-                                .foregroundColor(.indigo)
+                                .foregroundColor(Self.pineJade)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Color.indigo.opacity(0.12), in: Capsule())
+                                .background(Self.pineJade.opacity(0.12), in: Capsule())
                         }
+                    }
+
+                    if let hourly = activity.hourlyActiveMinutes, hourly.count == 24, let peak = hourly.max(), peak > 0 {
+                        HStack(alignment: .bottom, spacing: 2) {
+                            ForEach(0..<24, id: \.self) { h in
+                                let ratio = CGFloat(hourly[h]) / CGFloat(peak)
+                                RoundedRectangle(cornerRadius: 1.5)
+                                    .fill(hourly[h] > 0 ? Self.pineJade.opacity(0.28 + 0.72 * ratio) : Color.primary.opacity(0.06))
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: max(2, ratio * 18))
+                            }
+                        }
+                        .frame(height: 18)
+                        .help(L10n.t("24 小时实际活跃分布（来自 ActivityLogger 脱敏快照）", "24h actual active rhythm from ActivityLogger", language: lang))
                     }
                 }
                 .padding(11)
-                .background(Color.indigo.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                .background(Self.pineJade.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
             }
 
             if let mw = markWriteSnapshot {
                 HStack(spacing: 8) {
                     Image(systemName: "doc.text.fill")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundColor(.teal)
+                        .foregroundColor(Self.vermilion)
                     Text("\(mw.workspaceName) · \(mw.activeDocumentName)")
                         .font(.system(size: 11, weight: .medium))
                         .lineLimit(1)
                     Spacer()
                     Text("+\(mw.todayWordsDelta) 字")
                         .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundColor(.teal)
+                        .foregroundColor(Self.vermilion)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.teal.opacity(0.12), in: Capsule())
+                        .background(Self.vermilion.opacity(0.12), in: Capsule())
                 }
                 .padding(.horizontal, 11)
                 .padding(.vertical, 8)
-                .background(Color.teal.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                .background(Self.vermilion.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
             }
 
             if !exportError.isEmpty {
                 Text(exportError).font(.system(size: 10)).foregroundColor(.red)
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: 7) {
                 Button(action: copyWeeklyMarkdown) {
                     Label(
-                        copiedWeekly ? L10n.t("已复制周报", "Copied!", language: lang) : L10n.t("复制周报 MD", "Copy Weekly", language: lang),
+                        copiedWeekly ? L10n.t("已复制", "Copied", language: lang) : L10n.t("复制周报", "Copy", language: lang),
                         systemImage: copiedWeekly ? "checkmark" : "doc.on.doc"
                     )
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(copiedWeekly ? .green : .accentColor)
+                    .lineLimit(1)
+                    .foregroundColor(copiedWeekly ? Self.pineJade : Self.amberPersimmon)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background((copiedWeekly ? Self.pineJade : Self.amberPersimmon).opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button(action: exportDailyNoteToMarkWrite) {
+                    Label(
+                        exportedDailyNote ? L10n.t("已打开", "Opened", language: lang) : L10n.t("今日手记", "Daily Note", language: lang),
+                        systemImage: exportedDailyNote ? "checkmark" : "sun.horizon.fill"
+                    )
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .foregroundColor(exportedDailyNote ? Self.pineJade : Self.vermilion)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
-                    .background((copiedWeekly ? Color.green : Color.accentColor).opacity(0.12), in: Capsule())
+                    .background((exportedDailyNote ? Self.pineJade : Self.vermilion).opacity(0.12), in: Capsule())
                 }
                 .buttonStyle(.plain)
 
                 Button(action: exportToMarkWrite) {
                     Label(
-                        exportedMarkWrite ? L10n.t("已写入 MarkWrite", "Saved to MarkWrite", language: lang) : L10n.t("导出到 MarkWrite", "Export MarkWrite", language: lang),
+                        exportedMarkWrite ? L10n.t("已打开", "Opened", language: lang) : L10n.t("导出周报", "Weekly MD", language: lang),
                         systemImage: exportedMarkWrite ? "checkmark" : "square.and.arrow.up"
                     )
                     .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
-                    .background(exportedMarkWrite ? Color.green : Color.accentColor, in: Capsule())
+                    .background(exportedMarkWrite ? Self.pineJade : Self.amberPersimmon, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -265,6 +301,32 @@ struct InsightsView: View {
         withAnimation { copiedWeekly = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
             withAnimation { copiedWeekly = false }
+        }
+    }
+
+    private func exportDailyNoteToMarkWrite() {
+        exportError = ""
+        let md = ReportExporter.dailyMarkdown(
+            date: Date(),
+            events: vm.eventsToday(),
+            todos: vm.todosToday(),
+            focusStats: focusTimer.todayStats,
+            activitySnapshot: activitySnapshot,
+            markWriteSnapshot: markWriteSnapshot,
+            language: lang
+        )
+        let df = DateFormatter()
+        df.dateFormat = "yyyy-MM-dd"
+        let name = "\(df.string(from: Date()))-今日手记.md"
+        do {
+            let savedURL = try SuiteBridge.exportMarkdown(content: md, fileName: name, toFolder: settings.markWriteExportFolder)
+            SuiteBridge.openInMarkWrite(savedURL)
+            withAnimation { exportedDailyNote = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                withAnimation { exportedDailyNote = false }
+            }
+        } catch {
+            exportError = "导出失败：\(error.localizedDescription)"
         }
     }
 
