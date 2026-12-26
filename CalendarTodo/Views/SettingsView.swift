@@ -188,33 +188,40 @@ struct SettingsView: View {
                         }
                     }
 
-                    settingsGroup("效率全家桶联动") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("MarkWrite 周报导出目录")
-                                .font(.system(size: 11))
-                                .foregroundColor(.secondary)
+                    settingsGroup("LocalSuite 生态协同") {
+                        VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 6) {
-                                TextField("~/Documents/MarkWrite", text: $settings.markWriteExportFolder)
-                                    .textFieldStyle(.plain)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .padding(7)
-                                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
-                                Button("选择") {
-                                    pickMarkWriteFolder()
-                                }
-                                .buttonStyle(.plain)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(.accentColor)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 6)
-                                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
+                                suiteMemberTile(scheme: "clipstack", name: "ClipStack", symbol: "doc.on.clipboard")
+                                suiteMemberTile(scheme: "calendartodo", name: "CalendarTodo", symbol: "calendar", isSelf: true)
+                                suiteMemberTile(scheme: "markwrite", name: "墨写", symbol: "doc.text")
+                                suiteMemberTile(scheme: "activitylogger", name: "Activity", symbol: "chart.bar.xaxis")
                             }
 
-                            HStack(spacing: 6) {
-                                suiteStatusPill("ActivityLogger", connected: SuiteBridge.loadActivityLoggerSnapshot() != nil || SuiteBridge.isSchemeInstalled("activitylogger"))
-                                suiteStatusPill("ClipStack", connected: FileManager.default.fileExists(atPath: SuiteBridge.defaultClipStackURL.path) || SuiteBridge.isSchemeInstalled("clipstack"))
-                                suiteStatusPill("墨写", connected: SuiteBridge.loadMarkWriteSnapshot() != nil || SuiteBridge.isSchemeInstalled("markwrite"))
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("墨写周报导出目录")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(.secondary)
+                                HStack(spacing: 6) {
+                                    TextField("~/Documents/MarkWrite", text: $settings.markWriteExportFolder)
+                                        .textFieldStyle(.plain)
+                                        .font(.system(size: 11, design: .monospaced))
+                                        .padding(7)
+                                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                                    Button("更改…") {
+                                        pickMarkWriteFolder()
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(.accentColor)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 6)
+                                    .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+                                }
                             }
+
+                            Text("专注番茄钟、会前提醒与周报导出将自动与已安装的 LocalSuite 应用本地协同。")
+                                .font(.system(size: 10.5))
+                                .foregroundColor(.secondary)
                         }
                     }
 
@@ -337,18 +344,46 @@ struct SettingsView: View {
         }
     }
 
-    private func suiteStatusPill(_ name: String, connected: Bool) -> some View {
-        HStack(spacing: 4) {
-            Circle()
-                .fill(connected ? Color.green : Color.secondary.opacity(0.4))
-                .frame(width: 6, height: 6)
-            Text(connected ? "\(name) 已联动" : "\(name) 未检测到快照")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundColor(connected ? .primary : .secondary)
+    private func suiteMemberTile(scheme: String, name: String, symbol: String, isSelf: Bool = false) -> some View {
+        let appURL = URL(string: "\(scheme)://").flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) }
+        let installed = isSelf || appURL != nil
+        return Button {
+            if let url = appURL, !isSelf {
+                NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            } else if !installed, let portal = URL(string: "https://wanglinwuying.github.io/LocalSuite/") {
+                NSWorkspace.shared.open(portal)
+            }
+        } label: {
+            VStack(spacing: 4) {
+                if let appURL {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))
+                        .resizable()
+                        .frame(width: 22, height: 22)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .frame(width: 22, height: 22)
+                }
+                Text(name)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundColor(installed ? .primary : .secondary)
+                    .lineLimit(1)
+                Circle()
+                    .fill(isSelf ? Color.accentColor : (installed ? Color.green : Color.secondary.opacity(0.3)))
+                    .frame(width: 4.5, height: 4.5)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .padding(.horizontal, 2)
+            .background(Color.primary.opacity(isSelf ? 0.07 : 0.035), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(isSelf ? 0.14 : 0.07), lineWidth: 0.5)
+            )
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Color.primary.opacity(0.05), in: Capsule())
+        .buttonStyle(.plain)
+        .help(isSelf ? "当前应用" : (installed ? "打开 \(name)" : "前往 LocalSuite 了解 \(name)"))
     }
 
     private func pickMarkWriteFolder() {
