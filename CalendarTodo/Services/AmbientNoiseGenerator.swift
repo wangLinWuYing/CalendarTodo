@@ -161,4 +161,61 @@ final class AmbientNoiseGenerator: ObservableObject {
         engine = nil
         isPlaying = false
     }
+
+    /// Pure zero-asset soft pentatonic wind-chime (C5 -> E5 -> G5) played gently when a focus session finishes.
+    private static var activeChimeEngine: AVAudioEngine?
+    static func playGentleChime() {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        let engine = AVAudioEngine()
+        let outFormat = engine.mainMixerNode.outputFormat(forBus: 0)
+        guard outFormat.sampleRate > 0, outFormat.channelCount > 0,
+              let format = AVAudioFormat(standardFormatWithSampleRate: outFormat.sampleRate, channels: outFormat.channelCount) else {
+            return
+        }
+        let sr = Float(outFormat.sampleRate)
+        let notes: [(freq: Float, delay: Float)] = [
+            (523.25, 0.00), // C5
+            (659.25, 0.18), // E5
+            (783.99, 0.36)  // G5
+        ]
+        var sampleIndex: Int = 0
+        let totalSamples = Int(sr * 1.9)
+
+        let node = AVAudioSourceNode(format: format) { _, _, frameCount, audioBufferList -> OSStatus in
+            let abl = UnsafeMutableAudioBufferListPointer(audioBufferList)
+            let frames = Int(frameCount)
+            for frame in 0..<frames {
+                let t = Float(sampleIndex) / sr
+                var mixed: Float = 0
+                if sampleIndex < totalSamples {
+                    for note in notes where t >= note.delay {
+                        let dt = t - note.delay
+                        let attack = min(1.0, dt / 0.015)
+                        let decay = expf(-dt * 2.8)
+                        let tone = sinf(2.0 * .pi * note.freq * dt) + 0.25 * sinf(2.0 * .pi * note.freq * 2.0 * dt)
+                        mixed += tone * attack * decay * 0.11
+                    }
+                }
+                sampleIndex += 1
+                let out = max(-0.8, min(0.8, mixed))
+                for buffer in abl {
+                    let buf: UnsafeMutableBufferPointer<Float> = UnsafeMutableBufferPointer(buffer)
+                    if frame < buf.count { buf[frame] = out }
+                }
+            }
+            return noErr
+        }
+        engine.attach(node)
+        engine.connect(node, to: engine.mainMixerNode, format: format)
+        do {
+            try engine.start()
+            activeChimeEngine = engine
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                engine.stop()
+                if activeChimeEngine === engine { activeChimeEngine = nil }
+            }
+        } catch {
+            engine.stop()
+        }
+    }
 }

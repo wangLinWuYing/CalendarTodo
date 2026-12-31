@@ -961,6 +961,7 @@ final class CalendarTodoTests: XCTestCase {
         let banner = ChineseCalendarHelper.todayBannerText(for: makeDate(2026, 12, 22), calendar: cal)
         XCTAssertTrue(banner.contains("农历"))
         XCTAssertTrue(banner.contains("今日冬至"))
+        XCTAssertEqual(ChineseCalendarHelper.nextFestivalCountdown(from: makeDate(2026, 12, 22), calendar: cal), "距元旦 10 天")
     }
 
     func testAmbientNoiseProfilesToggleCleanly() {

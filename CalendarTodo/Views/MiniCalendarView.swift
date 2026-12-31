@@ -106,6 +106,20 @@ enum ChineseCalendarHelper {
         return nil
     }
 
+    /// Returns a warm countdown to the next major Chinese festival within 90 days (e.g. "距春节 48 天").
+    static func nextFestivalCountdown(from date: Date = Date(), calendar: Calendar = gregorianCalendar) -> String? {
+        let majorFestivals: Set<String> = ["元旦", "春节", "元宵", "清明", "劳动", "端午", "中秋", "国庆"]
+        let start = calendar.startOfDay(for: date)
+        for offset in 1...90 {
+            guard let candidate = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
+            let candidateInfo = info(for: candidate, calendar: calendar)
+            if candidateInfo.isFestival && majorFestivals.contains(candidateInfo.subtitle) {
+                return "距\(candidateInfo.subtitle) \(offset) 天"
+            }
+        }
+        return nil
+    }
+
     /// Concise Chinese lunar + solar term / holiday summary for today's banner.
     static func todayBannerText(for date: Date = Date(), calendar: Calendar = gregorianCalendar) -> String {
         var lCal = chineseCalendar
@@ -124,6 +138,8 @@ enum ChineseCalendarHelper {
         let info = info(for: date, calendar: calendar)
         if let badge = info.badge {
             parts.append(badge == .holiday ? "法定节假日" : "调休工作日")
+        } else if let countdown = nextFestivalCountdown(from: date, calendar: calendar) {
+            parts.append(countdown)
         }
         return parts.joined(separator: " · ")
     }

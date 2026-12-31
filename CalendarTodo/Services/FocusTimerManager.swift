@@ -214,7 +214,7 @@ final class FocusTimerManager: ObservableObject {
             return
         }
 
-        NSSound(named: NSSound.Name("Glass"))?.play()
+        AmbientNoiseGenerator.playGentleChime()
         sendCompletionNotification()
     }
 
