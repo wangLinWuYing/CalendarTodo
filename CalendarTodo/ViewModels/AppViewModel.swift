@@ -182,6 +182,10 @@ class AppViewModel: ObservableObject {
             self.toggleComplete(item)
         }
 
+        if activeSuiteProjectName == nil, let hydrated = SuiteBridge.readWorkbenchActiveProject() {
+            activeSuiteProjectName = hydrated
+        }
+
         projectActivatedObserver = DistributedNotificationCenter.default().addObserver(
             forName: SuiteBridge.EventName.projectActivated,
             object: nil,

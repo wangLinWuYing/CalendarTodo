@@ -90,6 +90,16 @@ final class FocusTimerManager: ObservableObject {
         return " \(formattedRemaining) \(short)"
     }
 
+    func startQuickFocus(title: String, durationMinutes: Int = 25) {
+        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let synthetic = TodoItem(
+            title: clean.isEmpty ? "自由专注" : String(clean.prefix(80)),
+            date: Date(),
+            isCompleted: false
+        )
+        start(todo: synthetic, durationMinutes: durationMinutes)
+    }
+
     func start(todo: TodoItem, durationMinutes: Int = 25) {
         if phase == .focus, !didCompleteSession, let previous = activeTodo {
             let elapsed = max(0, totalSeconds - remainingSeconds)

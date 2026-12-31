@@ -50,9 +50,20 @@ struct TodayTab: View {
                         Image(systemName: "folder.fill")
                             .font(.system(size: 11))
                             .foregroundColor(Color(red: 0.875, green: 0.420, blue: 0.153))
-                        Text(L10n.t("工作台：\(activeProject)", "Workbench: \(activeProject)", language: lang))
-                            .font(.system(size: 11.5, weight: .medium))
-                            .lineLimit(1)
+                        Button {
+                            SuiteBridge.openWorkbench(projectName: activeProject)
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text(L10n.t("工作台：\(activeProject)", "Workbench: \(activeProject)", language: lang))
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .lineLimit(1)
+                                Image(systemName: "arrow.up.right")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .help(L10n.t("在素序工作台打开此项目", "Open project in Personal Workbench", language: lang))
                         Spacer()
                         Button(L10n.t("+ 待办", "+ Todo", language: lang)) {
                             showAddProjectTodo = true
@@ -110,6 +121,37 @@ struct TodayTab: View {
                     onCopyFreeSlotsPolite: { copyFreeSlots(tone: .polite) },
                     onCopyFreeSlotsConcise: { copyFreeSlots(tone: .concise) }
                 )
+
+                if !focusTimer.isActive {
+                    let focusLabel = vm.activeSuiteProjectName?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let targetTitle = (focusLabel?.isEmpty == false) ? focusLabel! : L10n.t("自由专注", "Quick Focus", language: lang)
+                    HStack(spacing: 6) {
+                        Image(systemName: "timer")
+                            .font(.system(size: 11))
+                            .foregroundColor(Color(red: 0.875, green: 0.420, blue: 0.153))
+                        Text(focusLabel?.isEmpty == false
+                             ? L10n.t("快速专注「\(focusLabel!)」", "Focus: \(focusLabel!)", language: lang)
+                             : L10n.t("一键开启专注", "Quick Focus", language: lang))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        ForEach([15, 25, 45], id: \.self) { mins in
+                            Button(L10n.t("\(mins)分", "\(mins)m", language: lang)) {
+                                focusTimer.startQuickFocus(title: targetTitle, durationMinutes: mins)
+                            }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(Color(red: 0.875, green: 0.420, blue: 0.153))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(Color(red: 0.875, green: 0.420, blue: 0.153).opacity(0.11), in: Capsule())
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
 
                 HStack {
                     Picker("", selection: $viewMode) {

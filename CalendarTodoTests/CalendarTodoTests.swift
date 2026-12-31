@@ -1080,5 +1080,31 @@ final class CalendarTodoTests: XCTestCase {
             "素序生态"
         )
         XCTAssertNil(SuiteBridge.projectName(fromActivatedUserInfo: ["projectName": "   "]))
+
+        // Wave 14: Quick focus, Workbench deep-link & 0o600 widget snapshot
+        let ft = FocusTimerManager(userDefaults: defs, enableSystemAlerts: false)
+        ft.startQuickFocus(title: "潮汐邮局", durationMinutes: 15)
+        XCTAssertTrue(ft.isActive)
+        XCTAssertEqual(ft.activeTodo?.title, "潮汐邮局")
+        XCTAssertEqual(ft.totalSeconds, 900)
+        ft.stop()
+
+        XCTAssertEqual(SuiteBridge.workbenchURL(projectName: "潮汐邮局")?.scheme, "suworkbench")
+        XCTAssertEqual(SuiteBridge.workbenchURL(projectName: nil)?.absoluteString, "suworkbench://home")
+
+        let snapDir = FileManager.default.temporaryDirectory.appendingPathComponent("ct-perm-\(UUID().uuidString)")
+        let snapFile = snapDir.appendingPathComponent("widget-snapshot.json")
+        defer { try? FileManager.default.removeItem(at: snapDir) }
+        CalendarTodoWidgetSnapshot(
+            updatedAt: Date(),
+            events: [],
+            todos: [],
+            completedToday: 0,
+            totalToday: 1,
+            overdueCount: 0
+        ).save(to: snapFile)
+        let attrs = try? FileManager.default.attributesOfItem(atPath: snapFile.path)
+        let mode = (attrs?[.posixPermissions] as? NSNumber)?.intValue ?? 0
+        XCTAssertEqual(mode & 0o777, 0o600)
     }
 }
