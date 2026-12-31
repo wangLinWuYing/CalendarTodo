@@ -124,9 +124,14 @@ final class FocusTimerManager: ObservableObject {
         startTicking()
     }
 
-    func toggleAmbientNoise() {
-        ambientNoise.toggle()
+    func toggleAmbientNoise(profile: AmbientSoundProfile? = nil) {
+        let chosen = profile ?? AmbientSoundProfile(rawValue: defaults.string(forKey: "settings.ambientSoundProfile") ?? "") ?? .rain
+        ambientNoise.toggle(profile: chosen)
         isAmbientNoiseEnabled = ambientNoise.isPlaying
+    }
+
+    func updateAmbientProfile(_ profile: AmbientSoundProfile) {
+        ambientNoise.setProfile(profile)
     }
 
     func togglePause() {

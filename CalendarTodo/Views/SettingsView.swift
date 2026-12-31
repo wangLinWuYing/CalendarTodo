@@ -48,6 +48,9 @@ struct SettingsView: View {
                             .labelsHidden()
                             .frame(width: 140)
                         }
+
+                        Toggle("月历显示农历与法定节假日「休/班」", isOn: $settings.showChineseCalendar)
+                            .font(.system(size: 12))
                     }
 
                     settingsGroup("窗口形态与屏幕边缘") {
@@ -165,6 +168,18 @@ struct SettingsView: View {
                             .pickerStyle(.segmented)
                             .frame(width: 175)
                         }
+
+                        HStack {
+                            Text("专注氛围音").font(.system(size: 12)).foregroundColor(.secondary)
+                            Spacer()
+                            Picker("", selection: $settings.ambientSoundProfile) {
+                                ForEach(AmbientSoundProfile.allCases) { profile in
+                                    Text(settings.language.isEnglish ? profile.englishLabel : profile.label).tag(profile)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 175)
+                        }
                     }
 
                     settingsGroup("世界时钟（多时区协作）") {
@@ -192,10 +207,11 @@ struct SettingsView: View {
                     settingsGroup("素序 · SuSuite 生态协同") {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack(spacing: 6) {
+                                suiteMemberTile(scheme: "suworkbench", name: "工作台", symbol: "square.grid.2x2")
                                 suiteMemberTile(scheme: "clipstack", name: "ClipStack", symbol: "doc.on.clipboard")
                                 suiteMemberTile(scheme: "calendartodo", name: "CalendarTodo", symbol: "calendar", isSelf: true)
                                 suiteMemberTile(scheme: "markwrite", name: "MarkWrite", symbol: "doc.text")
-                                suiteMemberTile(scheme: "activitylogger", name: "Activity", symbol: "chart.bar.xaxis")
+                                suiteMemberTile(scheme: "activitylogger", name: "素时账本", symbol: "chart.bar.xaxis")
                             }
 
                             Toggle("同步素序外观模式（跟随系统 / 浅色 / 深色）", isOn: $settings.syncSuiteAppearance)

@@ -139,6 +139,8 @@ final class AppSettings: ObservableObject {
         static let windowStyle = "settings.windowStyle"
         static let markWriteExportFolder = "settings.markWriteExportFolder"
         static let syncSuiteAppearance = "settings.syncSuiteAppearance"
+        static let showChineseCalendar = "settings.showChineseCalendar"
+        static let ambientSoundProfile = "settings.ambientSoundProfile"
     }
 
     private let defaults: UserDefaults
@@ -207,6 +209,12 @@ final class AppSettings: ObservableObject {
     @Published var syncSuiteAppearance: Bool {
         didSet { defaults.set(syncSuiteAppearance, forKey: Keys.syncSuiteAppearance) }
     }
+    @Published var showChineseCalendar: Bool {
+        didSet { defaults.set(showChineseCalendar, forKey: Keys.showChineseCalendar) }
+    }
+    @Published var ambientSoundProfile: AmbientSoundProfile {
+        didSet { defaults.set(ambientSoundProfile.rawValue, forKey: Keys.ambientSoundProfile) }
+    }
     @Published var isPinned: Bool = false
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String = ""
@@ -234,6 +242,8 @@ final class AppSettings: ObservableObject {
         self.windowStyle = WindowPresentationStyle(rawValue: userDefaults.string(forKey: Keys.windowStyle) ?? "") ?? .edgeSidebar
         self.markWriteExportFolder = userDefaults.string(forKey: Keys.markWriteExportFolder) ?? "~/Documents/MarkWrite"
         self.syncSuiteAppearance = userDefaults.object(forKey: Keys.syncSuiteAppearance) as? Bool ?? true
+        self.showChineseCalendar = userDefaults.object(forKey: Keys.showChineseCalendar) as? Bool ?? true
+        self.ambientSoundProfile = AmbientSoundProfile(rawValue: userDefaults.string(forKey: Keys.ambientSoundProfile) ?? "") ?? .rain
 
         if syncLoginItem {
             refreshLaunchAtLoginStatus()

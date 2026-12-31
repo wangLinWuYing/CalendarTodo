@@ -1,7 +1,145 @@
 import SwiftUI
 
+enum ChineseDayBadge: Equatable {
+    case holiday
+    case workday
+
+    var label: String {
+        switch self {
+        case .holiday: return "休"
+        case .workday: return "班"
+        }
+    }
+}
+
+struct ChineseCalendarInfo: Equatable {
+    let subtitle: String
+    let isFestival: Bool
+    let badge: ChineseDayBadge?
+}
+
+enum ChineseCalendarHelper {
+    private static let chineseCalendar = Calendar(identifier: .chinese)
+    private static let gregorianCalendar: Calendar = {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone.current
+        return cal
+    }()
+
+    private static let lunarMonths = [
+        "正月", "二月", "三月", "四月", "五月", "六月",
+        "七月", "八月", "九月", "十月", "冬月", "腊月"
+    ]
+
+    private static let lunarDays = [
+        "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",
+        "十一", "十二", "十三", "十四", "十五", "十六", "十七", "十八", "十九", "二十",
+        "廿一", "廿二", "廿三", "廿四", "廿五", "廿六", "廿七", "廿八", "廿九", "三十"
+    ]
+
+    /// Statutory China public holiday dates ("休") for 2025-2027 (yyyy-MM-dd).
+    private static let statutoryHolidays: Set<String> = [
+        // 2025
+        "2025-01-01",
+        "2025-01-28", "2025-01-29", "2025-01-30", "2025-01-31", "2025-02-01", "2025-02-02", "2025-02-03", "2025-02-04",
+        "2025-04-04", "2025-04-05", "2025-04-06",
+        "2025-05-01", "2025-05-02", "2025-05-03", "2025-05-04", "2025-05-05",
+        "2025-05-31", "2025-06-01", "2025-06-02",
+        "2025-10-01", "2025-10-02", "2025-10-03", "2025-10-04", "2025-10-05", "2025-10-06", "2025-10-07", "2025-10-08",
+        // 2026
+        "2026-01-01", "2026-01-02", "2026-01-03",
+        "2026-02-15", "2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19", "2026-02-20", "2026-02-21", "2026-02-22", "2026-02-23",
+        "2026-04-04", "2026-04-05", "2026-04-06",
+        "2026-05-01", "2026-05-02", "2026-05-03", "2026-05-04", "2026-05-05",
+        "2026-06-19", "2026-06-20", "2026-06-21",
+        "2026-09-25", "2026-09-26", "2026-09-27",
+        "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05", "2026-10-06", "2026-10-07",
+        // 2027
+        "2027-01-01", "2027-01-02", "2027-01-03",
+        "2027-02-05", "2027-02-06", "2027-02-07", "2027-02-08", "2027-02-09", "2027-02-10", "2027-02-11",
+        "2027-04-03", "2027-04-04", "2027-04-05",
+        "2027-05-01", "2027-05-02", "2027-05-03", "2027-05-04", "2027-05-05",
+        "2027-06-09",
+        "2027-09-15",
+        "2027-10-01", "2027-10-02", "2027-10-03", "2027-10-04", "2027-10-05", "2027-10-06", "2027-10-07"
+    ]
+
+    /// Statutory China adjusted workday dates ("班") for 2025-2027 (yyyy-MM-dd).
+    private static let adjustedWorkdays: Set<String> = [
+        // 2025
+        "2025-01-26", "2025-02-08", "2025-04-27", "2025-09-28", "2025-10-11",
+        // 2026
+        "2026-01-04", "2026-02-14", "2026-02-28", "2026-05-09", "2026-09-20", "2026-10-10",
+        // 2027
+        "2027-02-14", "2027-04-24", "2027-09-26", "2027-10-09"
+    ]
+
+    static func info(for date: Date, calendar: Calendar = gregorianCalendar) -> ChineseCalendarInfo {
+        let gComps = calendar.dateComponents([.year, .month, .day], from: date)
+        let year = gComps.year ?? 2026
+        let month = gComps.month ?? 1
+        let day = gComps.day ?? 1
+        let key = String(format: "%04d-%02d-%02d", year, month, day)
+
+        let badge: ChineseDayBadge?
+        if statutoryHolidays.contains(key) {
+            badge = .holiday
+        } else if adjustedWorkdays.contains(key) {
+            badge = .workday
+        } else {
+            badge = nil
+        }
+
+        let lComps = chineseCalendar.dateComponents([.month, .day, .isLeapMonth], from: date)
+        let lMonth = lComps.month ?? 1
+        let lDay = lComps.day ?? 1
+        let isLeap = lComps.isLeapMonth ?? false
+
+        // 1. Check Lunar New Year's Eve (tomorrow is 1st month, 1st day)
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: date) {
+            let tComps = chineseCalendar.dateComponents([.month, .day, .isLeapMonth], from: tomorrow)
+            if tComps.month == 1 && tComps.day == 1 && (tComps.isLeapMonth ?? false) == false {
+                return ChineseCalendarInfo(subtitle: "除夕", isFestival: true, badge: badge)
+            }
+        }
+
+        // 2. Traditional lunar festivals (non-leap month)
+        if !isLeap {
+            switch (lMonth, lDay) {
+            case (1, 1): return ChineseCalendarInfo(subtitle: "春节", isFestival: true, badge: badge)
+            case (1, 15): return ChineseCalendarInfo(subtitle: "元宵", isFestival: true, badge: badge)
+            case (5, 5): return ChineseCalendarInfo(subtitle: "端午", isFestival: true, badge: badge)
+            case (7, 7): return ChineseCalendarInfo(subtitle: "七夕", isFestival: true, badge: badge)
+            case (8, 15): return ChineseCalendarInfo(subtitle: "中秋", isFestival: true, badge: badge)
+            case (9, 9): return ChineseCalendarInfo(subtitle: "重阳", isFestival: true, badge: badge)
+            case (12, 8): return ChineseCalendarInfo(subtitle: "腊八", isFestival: true, badge: badge)
+            default: break
+            }
+        }
+
+        // 3. Major Gregorian festivals & Qingming
+        switch (month, day) {
+        case (1, 1): return ChineseCalendarInfo(subtitle: "元旦", isFestival: true, badge: badge)
+        case (4, 4) where year % 4 == 0, (4, 5) where year % 4 != 0:
+            return ChineseCalendarInfo(subtitle: "清明", isFestival: true, badge: badge)
+        case (5, 1): return ChineseCalendarInfo(subtitle: "劳动", isFestival: true, badge: badge)
+        case (10, 1): return ChineseCalendarInfo(subtitle: "国庆", isFestival: true, badge: badge)
+        default: break
+        }
+
+        // 4. First day of lunar month displays month name; otherwise lunar day
+        if lDay == 1, lMonth >= 1, lMonth <= lunarMonths.count {
+            let prefix = isLeap ? "闰" : ""
+            return ChineseCalendarInfo(subtitle: prefix + lunarMonths[lMonth - 1], isFestival: false, badge: badge)
+        }
+        let dayText = (lDay >= 1 && lDay <= lunarDays.count) ? lunarDays[lDay - 1] : ""
+        return ChineseCalendarInfo(subtitle: dayText, isFestival: false, badge: badge)
+    }
+}
+
 struct MiniCalendarView: View {
     @EnvironmentObject var vm: AppViewModel
+    @EnvironmentObject var settings: AppSettings
     @Binding var selectedDate: Date?
     @State private var displayMonth: Date = Date()
 
@@ -62,6 +200,7 @@ struct MiniCalendarView: View {
             }
 
             let days = generateDays()
+            let showLunar = settings.showChineseCalendar && !settings.language.isEnglish
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 4) {
                 ForEach(days, id: \.self) { date in
                     let isSelected = selectedDate.map { calendar.isDate(date, inSameDayAs: $0) } ?? false
@@ -69,6 +208,7 @@ struct MiniCalendarView: View {
                     let inMonth = calendar.isDate(date, equalTo: displayMonth, toGranularity: .month)
                     let hasEvents = vm.hasEvents(on: date)
                     let hasTodos = vm.hasTodos(on: date)
+                    let cnInfo = showLunar ? ChineseCalendarHelper.info(for: date, calendar: calendar) : nil
 
                     Button(action: {
                         withAnimation(.easeInOut(duration: 0.15)) {
@@ -79,18 +219,38 @@ struct MiniCalendarView: View {
                             }
                         }
                     }) {
-                        VStack(spacing: 2) {
-                            ZStack {
-                                if isSelected {
-                                    Circle().fill(Color.accentColor).frame(width: 26, height: 26)
-                                } else if isToday {
-                                    Circle().stroke(Color.accentColor, lineWidth: 1.2).frame(width: 26, height: 26)
+                        VStack(spacing: 1) {
+                            ZStack(alignment: .topTrailing) {
+                                ZStack {
+                                    if isSelected {
+                                        Circle().fill(Color.accentColor).frame(width: 25, height: 25)
+                                    } else if isToday {
+                                        Circle().stroke(Color.accentColor, lineWidth: 1.2).frame(width: 25, height: 25)
+                                    }
+                                    Text("\(calendar.component(.day, from: date))")
+                                        .font(.system(size: 12, weight: isToday || isSelected ? .semibold : .regular))
+                                        .foregroundColor(isSelected ? .white : (inMonth ? .primary : .secondary.opacity(0.35)))
                                 }
-                                Text("\(calendar.component(.day, from: date))")
-                                    .font(.system(size: 12, weight: isToday || isSelected ? .semibold : .regular))
-                                    .foregroundColor(isSelected ? .white : (inMonth ? .primary : .secondary.opacity(0.35)))
+                                .frame(width: 28, height: 25)
+
+                                if let badge = cnInfo?.badge, inMonth {
+                                    Text(badge.label)
+                                        .font(.system(size: 7.5, weight: .bold))
+                                        .foregroundColor(badge == .holiday ? Color(red: 0.12, green: 0.55, blue: 0.46) : Color(red: 0.87, green: 0.42, blue: 0.15))
+                                        .offset(x: 4, y: -2)
+                                }
                             }
-                            .frame(width: 26, height: 26)
+
+                            if let cnInfo {
+                                Text(cnInfo.subtitle)
+                                    .font(.system(size: 8, weight: cnInfo.isFestival ? .medium : .regular))
+                                    .foregroundColor(
+                                        !inMonth
+                                            ? .secondary.opacity(0.28)
+                                            : (cnInfo.isFestival ? Color(red: 0.78, green: 0.24, blue: 0.18) : .secondary.opacity(0.75))
+                                    )
+                                    .lineLimit(1)
+                            }
 
                             HStack(spacing: 2) {
                                 if hasEvents {
@@ -102,7 +262,7 @@ struct MiniCalendarView: View {
                             }
                             .frame(height: 4)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .frame(maxWidth: .infinity, minHeight: showLunar ? 44 : 34)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

@@ -917,4 +917,51 @@ final class CalendarTodoTests: XCTestCase {
         print(String(format: "PERF_CT | nlp500=%.2fms | links500=%.2fms | insights18=%.2fms | chapterWords5=%.2fms",
                      nlp500Ms, links500Ms, insights18Ms, words5Ms))
     }
+
+    func testChineseCalendarFestivalsAndStatutoryBadges() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        func makeDate(_ y: Int, _ m: Int, _ d: Int) -> Date {
+            cal.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!
+        }
+
+        // 2026-01-01 New Year's Day (休)
+        let newYear = ChineseCalendarHelper.info(for: makeDate(2026, 1, 1), calendar: cal)
+        XCTAssertEqual(newYear.subtitle, "元旦")
+        XCTAssertTrue(newYear.isFestival)
+        XCTAssertEqual(newYear.badge, .holiday)
+
+        // 2026-02-17 Spring Festival (春节 · 休)
+        let springFestival = ChineseCalendarHelper.info(for: makeDate(2026, 2, 17), calendar: cal)
+        XCTAssertEqual(springFestival.subtitle, "春节")
+        XCTAssertTrue(springFestival.isFestival)
+        XCTAssertEqual(springFestival.badge, .holiday)
+
+        // 2026-02-16 Lunar New Year's Eve (除夕 · 休)
+        let eve = ChineseCalendarHelper.info(for: makeDate(2026, 2, 16), calendar: cal)
+        XCTAssertEqual(eve.subtitle, "除夕")
+        XCTAssertTrue(eve.isFestival)
+        XCTAssertEqual(eve.badge, .holiday)
+
+        // 2026-02-14 Adjusted Workday (班)
+        let workday = ChineseCalendarHelper.info(for: makeDate(2026, 2, 14), calendar: cal)
+        XCTAssertEqual(workday.badge, .workday)
+        XCTAssertFalse(workday.subtitle.isEmpty)
+
+        // 2026-10-01 National Day (国庆 · 休)
+        let nationalDay = ChineseCalendarHelper.info(for: makeDate(2026, 10, 1), calendar: cal)
+        XCTAssertEqual(nationalDay.subtitle, "国庆")
+        XCTAssertEqual(nationalDay.badge, .holiday)
+    }
+
+    func testAmbientNoiseProfilesToggleCleanly() {
+        let gen = AmbientNoiseGenerator()
+        for profile in AmbientSoundProfile.allCases {
+            gen.start(profile: profile)
+            XCTAssertTrue(gen.isPlaying)
+            XCTAssertEqual(gen.profile, profile)
+            gen.stop()
+            XCTAssertFalse(gen.isPlaying)
+        }
+    }
 }
