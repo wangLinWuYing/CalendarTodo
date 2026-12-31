@@ -90,14 +90,16 @@ enum ChineseCalendarHelper {
             badge = nil
         }
 
-        let lComps = chineseCalendar.dateComponents([.month, .day, .isLeapMonth], from: date)
+        var lCal = chineseCalendar
+        lCal.timeZone = calendar.timeZone
+        let lComps = lCal.dateComponents([.month, .day, .isLeapMonth], from: date)
         let lMonth = lComps.month ?? 1
         let lDay = lComps.day ?? 1
         let isLeap = lComps.isLeapMonth ?? false
 
         // 1. Check Lunar New Year's Eve (tomorrow is 1st month, 1st day)
         if let tomorrow = calendar.date(byAdding: .day, value: 1, to: date) {
-            let tComps = chineseCalendar.dateComponents([.month, .day, .isLeapMonth], from: tomorrow)
+            let tComps = lCal.dateComponents([.month, .day, .isLeapMonth], from: tomorrow)
             if tComps.month == 1 && tComps.day == 1 && (tComps.isLeapMonth ?? false) == false {
                 return ChineseCalendarInfo(subtitle: "除夕", isFestival: true, badge: badge)
             }
