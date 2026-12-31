@@ -2,14 +2,16 @@
 
 All notable changes to CalendarTodo are documented in this file.
 
-## [3.5.1] - 2027-01-01 (Upcoming / main)
+## [3.5.1] - 2027-01-01
 ### Added
-- **Workbench Project Context Sync (`project.activated`)**: Displays a dismissible active-project chip at the top of Today with 1-click `+ 待办` prefill.
+- **Project-Aware Quick Focus Strip (`15 / 25 / 45 分`)**: Start a Pomodoro right from the Today tab without creating a todo first, automatically tagged with your active Personal Workbench project.
+- **Workbench Project Context Sync (`project.activated` + `suworkbench://`)**: Cold-start hydration from Workbench's snapshot, clickable active-project chip jumping back to Personal Workbench, and 1-click `+ 待办` prefill.
 - **6-Second Batch Undo Toast (`TodoBatchUndoSnapshot`)**: Safely undo evening bulk postponing or overdue rescheduling with a single click.
 - **Command Palette (`⌘K`) Expansion**: Added `Esc` dismiss, free-slot copy actions, plain-chat daily report, and clipboard checklist import directly from `⌘K`.
 
 ### Fixed
 - **UTC Timezone Safety in `FreeSlotFormatter`**: Format slot boundaries strictly in the target calendar's timezone so availability output is consistent across CI and traveling timezones.
+- **POSIX Snapshot Hardening**: Enforced `0o700` directory and `0o600` file permissions on `widget-snapshot.json`.
 - **Workbench Detection**: `refreshResolvedSuiteApps()` now recognizes `suworkbench://` and `/Applications/Personal Workbench.app`.
 
 ## [3.5.0] - 2026-12-31
