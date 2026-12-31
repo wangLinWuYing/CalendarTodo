@@ -244,11 +244,19 @@ enum MarkWriteChapterParser {
 
 enum SuiteBridge {
     enum EventName {
+        static let projectActivated = Notification.Name("com.wanglinwuying.suite.project.activated")
         static let focusStarted = Notification.Name("com.wanglinwuying.suite.focus.started")
         static let focusEnded = Notification.Name("com.wanglinwuying.suite.focus.ended")
         static let meetingStarting = Notification.Name("com.wanglinwuying.suite.meeting.starting")
         static let appearanceChanged = Notification.Name("com.wanglinwuying.suite.appearance.changed")
         static let presetApplied = Notification.Name("com.wanglinwuying.suite.preset.applied")
+    }
+
+    static func projectName(fromActivatedUserInfo userInfo: [AnyHashable: Any]?) -> String? {
+        guard let raw = userInfo?["projectName"] as? String else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return String(trimmed.prefix(80))
     }
 
     static var defaultActivityLoggerURL: URL {

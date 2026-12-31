@@ -1073,5 +1073,12 @@ final class CalendarTodoTests: XCTestCase {
         XCTAssertEqual(restored, 1)
         XCTAssertNil(vm.lastBatchUndo)
         XCTAssertEqual(vm.todos[0].date.timeIntervalSince1970, originalDate.timeIntervalSince1970, accuracy: 1.0)
+
+        // Wave 13: Workbench project.activated payload parser
+        XCTAssertEqual(
+            SuiteBridge.projectName(fromActivatedUserInfo: ["projectName": "  素序生态  "]),
+            "素序生态"
+        )
+        XCTAssertNil(SuiteBridge.projectName(fromActivatedUserInfo: ["projectName": "   "]))
     }
 }

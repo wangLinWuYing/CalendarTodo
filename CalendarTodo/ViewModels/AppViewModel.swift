@@ -41,6 +41,8 @@ struct TodoBatchUndoSnapshot {
 
 class AppViewModel: ObservableObject {
     @Published var lastBatchUndo: TodoBatchUndoSnapshot? = nil
+    /// 当前从素序工作台（Personal Workbench）同步过来的活动项目名（仅内存态）
+    @Published var activeSuiteProjectName: String? = nil
     private var batchUndoClearWork: DispatchWorkItem?
     @Published var todos: [TodoItem] = [] {
         didSet {
@@ -105,6 +107,7 @@ class AppViewModel: ObservableObject {
     private var wakeObserver: NSObjectProtocol?
     private var externalTodoObserver: NSObjectProtocol?
     private var widgetToggleObserver: NSObjectProtocol?
+    private var projectActivatedObserver: NSObjectProtocol?
     private var refreshDebounceWorkItem: DispatchWorkItem?
     private var midnightTimer: Timer?
 
@@ -126,6 +129,7 @@ class AppViewModel: ObservableObject {
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         if let externalTodoObserver { DistributedNotificationCenter.default().removeObserver(externalTodoObserver) }
         if let widgetToggleObserver { DistributedNotificationCenter.default().removeObserver(widgetToggleObserver) }
+        if let projectActivatedObserver { DistributedNotificationCenter.default().removeObserver(projectActivatedObserver) }
         refreshDebounceWorkItem?.cancel()
         midnightTimer?.invalidate()
     }
@@ -176,6 +180,15 @@ class AppViewModel: ObservableObject {
                   let uuid = UUID(uuidString: idString),
                   let item = self.todos.first(where: { $0.id == uuid }) else { return }
             self.toggleComplete(item)
+        }
+
+        projectActivatedObserver = DistributedNotificationCenter.default().addObserver(
+            forName: SuiteBridge.EventName.projectActivated,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let name = SuiteBridge.projectName(fromActivatedUserInfo: note.userInfo) else { return }
+            self?.activeSuiteProjectName = name
         }
     }
 

@@ -7,6 +7,7 @@ struct TodayTab: View {
     @EnvironmentObject var focusTimer: FocusTimerManager
     @State private var viewMode = 0 // 0: list, 1: timeline
     @State private var showAddEvent = false
+    @State private var showAddProjectTodo = false
     @State private var eventInitialDate = Date()
     @State private var copiedReport = false
 
@@ -42,6 +43,35 @@ struct TodayTab: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+
+                if let activeProject = vm.activeSuiteProjectName, !activeProject.isEmpty {
+                    HStack(spacing: 8) {
+                        Image(systemName: "folder.fill")
+                            .font(.system(size: 11))
+                            .foregroundColor(Color(red: 0.875, green: 0.420, blue: 0.153))
+                        Text(L10n.t("工作台：\(activeProject)", "Workbench: \(activeProject)", language: lang))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .lineLimit(1)
+                        Spacer()
+                        Button(L10n.t("+ 待办", "+ Todo", language: lang)) {
+                            showAddProjectTodo = true
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundColor(Color(red: 0.875, green: 0.420, blue: 0.153))
+                        Button {
+                            withAnimation { vm.activeSuiteProjectName = nil }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color(red: 0.875, green: 0.420, blue: 0.153).opacity(0.09), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
 
                 if let undo = vm.lastBatchUndo {
@@ -197,8 +227,16 @@ struct TodayTab: View {
         .sheet(isPresented: $showAddEvent) {
             AddEventView(isPresented: $showAddEvent, initialDate: eventInitialDate).environmentObject(vm)
         }
+        .sheet(isPresented: $showAddProjectTodo) {
+            AddTodoView(
+                isPresented: $showAddProjectTodo,
+                initialTitle: vm.activeSuiteProjectName.map { "[\($0)] " } ?? ""
+            )
+            .environmentObject(vm)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .calendarTodoPanelWillHide)) { _ in
             showAddEvent = false
+            showAddProjectTodo = false
         }
     }
 

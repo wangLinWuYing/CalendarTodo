@@ -14,10 +14,10 @@ struct AddTodoView: View {
     @FocusState private var focused: Bool
     private let editingItem: TodoItem?
 
-    init(isPresented: Binding<Bool>, item: TodoItem? = nil, initialDate: Date = Date(), initialListID: String? = nil) {
+    init(isPresented: Binding<Bool>, item: TodoItem? = nil, initialDate: Date = Date(), initialListID: String? = nil, initialTitle: String = "") {
         _isPresented = isPresented
         editingItem = item
-        _title = State(initialValue: item?.title ?? "")
+        _title = State(initialValue: item?.title ?? initialTitle)
         _notes = State(initialValue: item?.notes ?? "")
         _date = State(initialValue: item?.date ?? initialDate)
         _priority = State(initialValue: item?.priority ?? .none)

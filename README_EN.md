@@ -1,63 +1,41 @@
-# CalendarTodo
+# CalendarTodo · 边缘日历与专注
 
-<p>
-  <strong>A lightweight, native macOS 14+ screen-edge calendar &amp; todo cockpit</strong><br />
-  <a href="README.md">简体中文</a> ·
-  <a href="https://github.com/wangLinWuYing/CalendarTodo/releases">Releases</a>
-</p>
+> **The screen-edge calendar, todo, and Pomodoro focus drawer of [SuSuite (1 + 4)](https://github.com/wangLinWuYing/SuSuite).**  
+> Glide your cursor to the screen edge (or press `⌥ C`) to check today's schedule, copy free meeting slots, start a focus session, and sync natively with Apple Calendar & Reminders — **100% local, MIT open-source, permanently free**.
 
-<p>
-  <img src="https://img.shields.io/badge/macOS-14.0+-000000?logo=apple&logoColor=white" alt="macOS 14.0+" />
-  <img src="https://img.shields.io/badge/Dependencies-0-2ea44f" alt="Zero Dependencies" />
-  <img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License" />
-  <a href="https://github.com/wangLinWuYing/CalendarTodo/releases/latest">
-    <img src="https://img.shields.io/github/v/release/wangLinWuYing/CalendarTodo?label=Release" alt="Latest Release" />
-  </a>
-</p>
+[中文文档](README.md) · [SuSuite Portal](https://wanglinwuying.github.io/SuSuite/) · [Protocol Spec](https://github.com/wangLinWuYing/SuSuite/blob/main/PROTOCOL.md) · [Privacy](https://github.com/wangLinWuYing/SuSuite/blob/main/PRIVACY.md)
 
-CalendarTodo is a 100% local, zero-dependency native macOS menu-bar app built with SwiftUI &amp; AppKit. Switch between a screen-edge slide-out sidebar and a classic menu-bar popover, manage Apple Calendar &amp; Reminders in real time, join meetings from pre-meeting floating alerts, reschedule on a draggable Day Timeline, focus with synthesized ambient rain noise, and bridge seamlessly with ActivityLogger, ClipStack, and MarkWrite.
-
-## Screenshots
-
-<table>
-  <tr>
-    <td align="center" width="34%">
-      <img src="docs/screenshots/today-light.png" alt="Today Sidebar Light" /><br />
-      <sub>Today · One-Click Join · Note Checklists</sub>
-    </td>
-    <td align="center" width="34%">
-      <img src="docs/screenshots/timeline-dark.png" alt="Dark Timeline and Focus Timer" /><br />
-      <sub>Dark Mode · Focus + Noise · Draggable Timeline</sub>
-    </td>
-    <td align="center" width="32%">
-      <img src="docs/screenshots/insights.png" alt="7-Day Time Insights and Suite Bridge" /><br />
-      <sub>7-Day Insights · ActivityLogger · MarkWrite Export</sub>
-    </td>
-  </tr>
-</table>
+---
 
 ## Highlights
 
-- **Dual Window Style & `⌘K` Command Palette**: Switch between Edge Sidebar (left/right, multi-monitor, fullscreen pause, Pin) and Menu-Bar Popover; jump to any action with `⌘K` or global hotkey (`⌥ Space`).
-- **Pre-Meeting Floating Alert**: Pops 1 / 2 / 5 minutes ahead with one-click **Join**, **5m Snooze**, link-only filter, and custom corporate meeting domains.
-- **Full Event CRUD & Draggable Timeline**: Create, edit, delete, and drag-to-reschedule Apple Calendar events directly on the hourly Day Timeline; smart free-gap advisor suggests the best todo for open slots.
-- **Bilingual NLP, Recurrence & Note Checklists**: Parse Chinese & English dates, times, priorities, and recurrence rules (`EKRecurrenceRule`), plus interactive `- [ ]` checklists synced inside Reminders notes.
-- **Focus Timer with Zero-Asset Ambient Noise**: 15/25/45/60m Pomodoro sessions, 5m breaks, menu bar countdown, and real-time `AVAudioEngine` synthesized rain/brown noise.
-- **macOS Productivity Suite Bridge**:
-  - **× ActivityLogger**: Overlays 7-day active time, focus blocks, and top categories inside Time Insights.
-  - **× ClipStack**: One-click clipboard / ClipStack to NLP todo conversion (`calendartodo://add?title=...`).
-  - **× MarkWrite**: One-click dated Markdown weekly report export into your MarkWrite folder.
-- **Interactive WidgetKit, World Clock & AppIntents**: Check off todos right on desktop widgets, view multi-timezone clocks, and automate via Shortcuts.
+- **Zero-Friction Screen-Edge Drawer (`⌥ C`)**: Always 1 glide away, never clutters your Dock or desktop.
+- **1-Click Free Slots Copy**: Computes open slots across the next 3 workdays (respecting 2025–2027 China statutory holidays & adjusted workdays) in polite or concise copy.
+- **Meeting Shield（「护盾入会」）**: One click joins your meeting, mutes ClipStack into Incognito Mode, and pauses edge pop-outs while sharing your screen.
+- **Plain-Chat Daily Report & Evening Wrap-Up**: Copy zero-Markdown daily reports for WeChat / Feishu / Slack, batch-move unfinished todos to tomorrow 09:00 (with 6-second Undo), or import clipboard bullet lists as checklists.
+- **Pomodoro Focus & SuSuite Sync**: Completed focus blocks automatically log into ActivityLogger, mute distractions in ClipStack/MarkWrite, and reflect your active Personal Workbench project.
+
+---
+
+## Install (macOS 14+)
+
+```bash
+brew tap wangLinWuYing/tap
+brew install --cask calendartodo
+```
+
+Or download `CalendarTodo-*.dmg` from [GitHub Releases](https://github.com/wangLinWuYing/CalendarTodo/releases).
+
+---
 
 ## Build & Test
 
 ```bash
-git clone https://github.com/wangLinWuYing/CalendarTodo.git
-cd CalendarTodo
-xcodebuild test -project CalendarTodo.xcodeproj -scheme CalendarTodo -configuration Debug CODE_SIGNING_ALLOWED=NO
-xcodebuild build -project CalendarTodo.xcodeproj -scheme CalendarTodo -configuration Release -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO
+TZ=UTC xcodebuild test -project CalendarTodo.xcodeproj -scheme CalendarTodo -configuration Debug -derivedDataPath /tmp/ct-dd CODE_SIGNING_ALLOWED=NO
 ```
+
+---
 
 ## License
 
-[MIT](LICENSE)
+MIT © [wangLinWuYing](https://github.com/wangLinWuYing)
