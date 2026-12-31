@@ -44,6 +44,28 @@ struct TodayTab: View {
                     .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
 
+                if let undo = vm.lastBatchUndo {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.uturn.backward.circle.fill")
+                            .foregroundColor(Color(red: 0.875, green: 0.420, blue: 0.153))
+                        Text(undo.summary)
+                            .font(.system(size: 12, weight: .medium))
+                        Spacer()
+                        Button(L10n.t("撤销", "Undo", language: lang)) {
+                            withAnimation { _ = vm.undoLastBatchReschedule() }
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color(red: 0.875, green: 0.420, blue: 0.153), in: Capsule())
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color(red: 0.875, green: 0.420, blue: 0.153).opacity(0.11), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+
                 TodaySummaryCard(
                     events: events.count,
                     done: done,
@@ -267,7 +289,7 @@ struct TodaySummaryCard: View {
                             onCopyPlainChatReport()
                         }
                     }
-                    Button(L10n.t("复制三方融合 Markdown 日报", "Copy Markdown Daily Report", language: language)) {
+                    Button(L10n.t("复制完整 Markdown 日报", "Copy Markdown Daily Report", language: language)) {
                         onCopyReport()
                     }
                     if let onCopyFreeSlotsPolite, let onCopyFreeSlotsConcise {

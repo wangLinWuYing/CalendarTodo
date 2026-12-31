@@ -6,6 +6,7 @@ struct TodosTab: View {
     @State private var selectedListID: String?
     @State private var showAdd = false
     @State private var query = ""
+    @State private var importFeedback: String? = nil
     @FocusState private var searchFocused: Bool
 
     private var items: [TodoItem] {
@@ -56,7 +57,8 @@ struct TodosTab: View {
                     }
                     .buttonStyle(.plain)
                     .contentShape(Circle())
-                    .help("从剪贴板 / ClipStack 一键转为待办")
+                    .accessibilityLabel("从剪贴板导入待办")
+                    .help("从剪贴板 / ClipStack 一键转为待办（多行自动拆子清单）")
 
                     Button(action: { showAdd = true }) {
                         Image(systemName: "plus").font(.system(size: 13, weight: .semibold))
@@ -64,6 +66,8 @@ struct TodosTab: View {
                             .frame(width: 30, height: 30)
                             .background(Color.accentColor.opacity(0.1), in: Circle())
                     }.buttonStyle(.plain).contentShape(Circle())
+                        .accessibilityLabel("新建待办")
+                        .help("新建待办（⌘N）")
                 }
 
                 if vm.availableReminderLists.count > 1 {
@@ -102,6 +106,19 @@ struct TodosTab: View {
 
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 10) {
+                    if let feedback = importFeedback {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(.accentColor)
+                            Text(feedback)
+                                .font(.system(size: 11.5, weight: .medium))
+                            Spacer()
+                        }
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 7)
+                        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
                     TodoStatsStrip()
                     TipStrip(icon: "hand.tap", text: "双击待办可编辑，悬停可快速完成、修改或删除")
                     if items.isEmpty {
@@ -144,7 +161,10 @@ struct TodosTab: View {
 
     private func importFromClipboard() {
         guard let raw = SuiteBridge.loadLatestClipText(),
-              let structured = MeetingNotesChecklistImporter.parse(raw) else { return }
+              let structured = MeetingNotesChecklistImporter.parse(raw) else {
+            showImportFeedback("剪贴板暂无可用文字")
+            return
+        }
         let parsed = NaturalLanguageTodoParser.parse(structured.title)
         withAnimation {
             vm.addTodo(
@@ -155,6 +175,17 @@ struct TodosTab: View {
                 listIdentifier: selectedListID,
                 recurrence: parsed.recurrence ?? .none
             )
+        }
+        let suffix = structured.notes.isEmpty ? "" : "（已附子清单）"
+        showImportFeedback("已从剪贴板导入「\(parsed.title)」\(suffix)")
+    }
+
+    private func showImportFeedback(_ message: String) {
+        withAnimation { importFeedback = message }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+            if importFeedback == message {
+                withAnimation { importFeedback = nil }
+            }
         }
     }
 

@@ -34,7 +34,14 @@ enum CalendarAccessState {
     }
 }
 
+struct TodoBatchUndoSnapshot {
+    let summary: String
+    let previousDates: [(id: UUID, date: Date)]
+}
+
 class AppViewModel: ObservableObject {
+    @Published var lastBatchUndo: TodoBatchUndoSnapshot? = nil
+    private var batchUndoClearWork: DispatchWorkItem?
     @Published var todos: [TodoItem] = [] {
         didSet {
             todosRevision &+= 1
@@ -556,9 +563,11 @@ class AppViewModel: ObservableObject {
         let overdueIDs = Set(todosOverdue().map(\.id))
         guard !overdueIDs.isEmpty else { return 0 }
 
+        var previousDates: [(id: UUID, date: Date)] = []
         var count = 0
         var batchedReminderSave = false
         for i in todos.indices where overdueIDs.contains(todos[i].id) {
+            previousDates.append((todos[i].id, todos[i].date))
             todos[i].date = targetDate
             if let reminder = reminder(for: todos[i]) {
                 apply(
@@ -587,6 +596,8 @@ class AppViewModel: ObservableObject {
             }
         }
         save()
+        let label = dayOffset == 0 ? "已顺延 \(count) 项逾期至今天" : "已顺延 \(count) 项逾期至明天"
+        recordBatchUndo(summary: label, previousDates: previousDates)
         return count
     }
 
@@ -603,9 +614,11 @@ class AppViewModel: ObservableObject {
         let remainingIDs = Set(todosToday().filter { !$0.isCompleted }.map(\.id))
         guard !remainingIDs.isEmpty else { return 0 }
 
+        var previousDates: [(id: UUID, date: Date)] = []
         var count = 0
         var batchedReminderSave = false
         for i in todos.indices where remainingIDs.contains(todos[i].id) {
+            previousDates.append((todos[i].id, todos[i].date))
             todos[i].date = targetDate
             if let reminder = reminder(for: todos[i]) {
                 apply(
@@ -634,7 +647,54 @@ class AppViewModel: ObservableObject {
             }
         }
         save()
+        recordBatchUndo(summary: "已将 \(count) 项余项移至明早 \(hour):00", previousDates: previousDates)
         return count
+    }
+
+    private func recordBatchUndo(summary: String, previousDates: [(id: UUID, date: Date)]) {
+        guard !previousDates.isEmpty else { return }
+        lastBatchUndo = TodoBatchUndoSnapshot(summary: summary, previousDates: previousDates)
+        batchUndoClearWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.lastBatchUndo = nil
+        }
+        batchUndoClearWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6.0, execute: work)
+    }
+
+    @discardableResult
+    func undoLastBatchReschedule() -> Int {
+        guard let snap = lastBatchUndo else { return 0 }
+        batchUndoClearWork?.cancel()
+        batchUndoClearWork = nil
+        lastBatchUndo = nil
+        let map = Dictionary(uniqueKeysWithValues: snap.previousDates.map { ($0.id, $0.date) })
+        var restored = 0
+        var batchedReminderSave = false
+        for i in todos.indices {
+            guard let oldDate = map[todos[i].id] else { continue }
+            todos[i].date = oldDate
+            if let reminder = reminder(for: todos[i]) {
+                apply(
+                    title: todos[i].title,
+                    notes: todos[i].notes,
+                    date: oldDate,
+                    priority: todos[i].priority,
+                    completed: todos[i].isCompleted,
+                    recurrence: todos[i].recurrence,
+                    to: reminder
+                )
+                if (try? eventStore.save(reminder, commit: false)) != nil {
+                    batchedReminderSave = true
+                }
+            }
+            restored += 1
+        }
+        if batchedReminderSave {
+            try? eventStore.commit()
+        }
+        save()
+        return restored
     }
 
     @discardableResult

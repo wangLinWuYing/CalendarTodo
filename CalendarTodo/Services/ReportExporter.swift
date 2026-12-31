@@ -410,28 +410,30 @@ enum FreeSlotFormatter {
             var gaps: [String] = []
             var cursor = effectiveStart
             let minGap = TimeInterval(minGapMinutes * 60)
+            let tz = calendar.timeZone
             for ev in dayEvents {
                 let busyStart = max(effectiveStart, ev.startDate)
                 let busyEnd = min(windowEnd, ev.endDate)
                 if busyStart.timeIntervalSince(cursor) >= minGap {
-                    gaps.append("\(CachedFormatters.hhmm(cursor))-\(CachedFormatters.hhmm(busyStart))")
+                    gaps.append("\(CachedFormatters.hhmm(cursor, timeZone: tz))-\(CachedFormatters.hhmm(busyStart, timeZone: tz))")
                 }
                 if busyEnd > cursor { cursor = busyEnd }
             }
             if windowEnd.timeIntervalSince(cursor) >= minGap {
-                gaps.append("\(CachedFormatters.hhmm(cursor))-\(CachedFormatters.hhmm(windowEnd))")
+                gaps.append("\(CachedFormatters.hhmm(cursor, timeZone: tz))-\(CachedFormatters.hhmm(windowEnd, timeZone: tz))")
             }
 
             guard !gaps.isEmpty else { continue }
+            let md = "\(calendar.component(.month, from: day))/\(calendar.component(.day, from: day))"
             let dayName: String
             if calendar.isDate(day, inSameDayAs: now) {
-                dayName = "今天（\(CachedFormatters.monthDay(day))）"
+                dayName = "今天（\(md)）"
             } else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: startDay),
                       calendar.isDate(day, inSameDayAs: tomorrow) {
-                dayName = "明天（\(CachedFormatters.monthDay(day))）"
+                dayName = "明天（\(md)）"
             } else {
                 let wd = CachedFormatters.weekday(day, language: .zh)
-                dayName = "\(CachedFormatters.monthDay(day))（\(wd)）"
+                dayName = "\(md)（\(wd)）"
             }
             result.append(DaySlots(dayLabel: dayName, ranges: gaps))
         }

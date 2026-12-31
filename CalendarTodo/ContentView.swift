@@ -314,6 +314,9 @@ struct ContentView: View {
             PaletteAction(id: "new_event", title: L10n.t("新建系统日程", "New Calendar Event", language: lang), subtitle: L10n.t("写入 Apple 日历", "Save to Apple Calendar", language: lang), icon: "calendar.badge.plus", shortcut: "", keywords: ["event", "calendar", "日程", "会议"]),
             PaletteAction(id: "focus_next", title: L10n.t("开始专注下一个待办", "Focus Next Todo", language: lang), subtitle: L10n.t("启动 \(settings.defaultFocusMinutes) 分钟番茄钟", "Start \(settings.defaultFocusMinutes)m Pomodoro", language: lang), icon: "timer", shortcut: "", keywords: ["focus", "pomodoro", "专注", "番茄"]),
             PaletteAction(id: "postpone_overdue", title: L10n.t("顺延全部逾期待办到今天", "Move Overdue to Today", language: lang), subtitle: L10n.t("批量调整过期事项", "Reschedule all overdue todos", language: lang), icon: "arrow.uturn.forward", shortcut: "", keywords: ["overdue", "postpone", "逾期", "顺延"]),
+            PaletteAction(id: "move_remaining_tomorrow", title: L10n.t("今日余项移至明早 9:00", "Move Today's Remaining to 9 AM", language: lang), subtitle: L10n.t("晚间一键收尾（支持撤销）", "Calm evening wrap-up with undo", language: lang), icon: "sunrise", shortcut: "", keywords: ["tomorrow", "wrap", "明早", "余项", "收尾"]),
+            PaletteAction(id: "copy_free_slots", title: L10n.t("复制近 3 个工作日约会空档", "Copy Next 3-Day Free Slots", language: lang), subtitle: L10n.t("自动避开法定节假日，礼貌中文话术", "Skips holidays, polite Chinese copy", language: lang), icon: "calendar.badge.clock", shortcut: "", keywords: ["slot", "free", "meeting", "空档", "约会", "时间"]),
+            PaletteAction(id: "copy_daily_chat", title: L10n.t("复制群聊直贴纯文本日报", "Copy Plain Chat Daily Report", language: lang), subtitle: L10n.t("无 Markdown 符号，直贴微信 / 飞书", "Clean plain text for chat", language: lang), icon: "text.bubble", shortcut: "", keywords: ["chat", "daily", "report", "群聊", "纯文本", "日报"]),
             PaletteAction(id: "copy_daily", title: L10n.t("复制今日 Markdown 日报", "Copy Daily Markdown Report", language: lang), subtitle: L10n.t("含已完成、待办与专注时长", "Completed, pending & focus", language: lang), icon: "doc.on.doc", shortcut: "", keywords: ["report", "daily", "markdown", "日报"]),
             PaletteAction(id: "copy_weekly", title: L10n.t("复制 7 天 Markdown 周报", "Copy Weekly Markdown Report", language: lang), subtitle: L10n.t("近 7 天会议与专注统计", "7-day meetings & focus summary", language: lang), icon: "doc.text", shortcut: "", keywords: ["weekly", "report", "周报"]),
             PaletteAction(id: "export_markwrite", title: L10n.t("导出周报到 MarkWrite 目录", "Export Weekly Report to MarkWrite", language: lang), subtitle: settings.markWriteExportFolder, icon: "square.and.arrow.up", shortcut: "", keywords: ["markwrite", "export", "markdown", "导出"]),
@@ -330,9 +333,16 @@ struct ContentView: View {
             selectedTab = .todos
             DispatchQueue.main.async { NotificationCenter.default.post(name: .calendarTodoOpenNewTodo, object: nil) }
         case "clip_to_todo":
-            if let raw = SuiteBridge.loadLatestClipText() {
-                let parsed = NaturalLanguageTodoParser.parse(raw)
-                vm.addTodo(title: parsed.title, date: parsed.date ?? Date(), priority: parsed.priority ?? .none, recurrence: parsed.recurrence ?? .none)
+            if let raw = SuiteBridge.loadLatestClipText(),
+               let structured = MeetingNotesChecklistImporter.parse(raw) {
+                let parsed = NaturalLanguageTodoParser.parse(structured.title)
+                vm.addTodo(
+                    title: parsed.title,
+                    notes: structured.notes,
+                    date: parsed.date ?? Date(),
+                    priority: parsed.priority ?? .none,
+                    recurrence: parsed.recurrence ?? .none
+                )
                 selectedTab = .todos
             }
         case "export_markwrite":
@@ -354,8 +364,31 @@ struct ContentView: View {
             }
         case "postpone_overdue":
             withAnimation { _ = vm.postponeOverdueTodos(dayOffset: 0, hour: 18) }
+        case "move_remaining_tomorrow":
+            withAnimation { _ = vm.postponeTodayRemainingTodos(hour: 9) }
+        case "copy_free_slots":
+            let text = FreeSlotFormatter.formatAvailability(events: vm.visibleCalendarEvents, tone: .polite)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        case "copy_daily_chat":
+            let text = ReportExporter.dailyPlainChatText(
+                events: vm.eventsToday(),
+                todos: vm.todosToday(),
+                focusStats: focusTimer.todayStats,
+                activitySnapshot: SuiteBridge.loadActivityLoggerSnapshot(),
+                markWriteSnapshot: SuiteBridge.loadMarkWriteSnapshot()
+            )
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
         case "copy_daily":
-            let md = ReportExporter.dailyMarkdown(events: vm.eventsToday(), todos: vm.todosToday(), focusStats: focusTimer.todayStats, language: settings.language)
+            let md = ReportExporter.dailyMarkdown(
+                events: vm.eventsToday(),
+                todos: vm.todosToday(),
+                focusStats: focusTimer.todayStats,
+                activitySnapshot: SuiteBridge.loadActivityLoggerSnapshot(),
+                markWriteSnapshot: SuiteBridge.loadMarkWriteSnapshot(),
+                language: settings.language
+            )
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(md, forType: .string)
         case "copy_weekly":

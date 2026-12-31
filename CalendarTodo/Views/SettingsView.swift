@@ -397,9 +397,15 @@ struct SettingsView: View {
 
     private func refreshResolvedSuiteApps() {
         var next: [String: (url: URL, icon: NSImage)] = [:]
-        for scheme in ["clipstack", "calendartodo", "markwrite", "activitylogger"] {
+        for scheme in ["suworkbench", "clipstack", "calendartodo", "markwrite", "activitylogger"] {
             if let url = URL(string: "\(scheme)://").flatMap({ NSWorkspace.shared.urlForApplication(toOpen: $0) }) {
                 next[scheme] = (url, NSWorkspace.shared.icon(forFile: url.path))
+            }
+        }
+        if next["suworkbench"] == nil {
+            let fallback = URL(fileURLWithPath: "/Applications/Personal Workbench.app")
+            if FileManager.default.fileExists(atPath: fallback.path) {
+                next["suworkbench"] = (fallback, NSWorkspace.shared.icon(forFile: fallback.path))
             }
         }
         resolvedSuiteApps = next

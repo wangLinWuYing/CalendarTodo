@@ -142,6 +142,10 @@ struct CommandPaletteView: View {
             selectedIndex = (selectedIndex + 1) % filtered.count
             return .handled
         }
+        .onKeyPress(.escape) {
+            isPresented = false
+            return .handled
+        }
     }
 
     private func executeSelected() {

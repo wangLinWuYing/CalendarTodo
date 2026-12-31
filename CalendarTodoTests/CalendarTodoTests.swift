@@ -1058,5 +1058,20 @@ final class CalendarTodoTests: XCTestCase {
         XCTAssertTrue(imported?.notes.contains("- [ ] 确认交互稿") == true)
         XCTAssertTrue(imported?.notes.contains("- [ ] 补充边界用例") == true)
         XCTAssertTrue(imported?.notes.contains("- [ ] 周五前发版") == true)
+
+        // Wave 11: 批量改期 6 秒撤销快照校验
+        let originalDate = cal.date(byAdding: .day, value: -1, to: Date())!
+        let suite = "ct.undo.test.\(UUID().uuidString)"
+        let defs = UserDefaults(suiteName: suite)!
+        defer { defs.removePersistentDomain(forName: suite) }
+        let vm = AppViewModel(userDefaults: defs, autoSync: false)
+        vm.todos = [TodoItem(title: "测试撤回待办", date: originalDate, isCompleted: false)]
+        let moved = vm.postponeOverdueTodos(dayOffset: 0, hour: 18)
+        XCTAssertEqual(moved, 1)
+        XCTAssertNotNil(vm.lastBatchUndo)
+        let restored = vm.undoLastBatchReschedule()
+        XCTAssertEqual(restored, 1)
+        XCTAssertNil(vm.lastBatchUndo)
+        XCTAssertEqual(vm.todos[0].date.timeIntervalSince1970, originalDate.timeIntervalSince1970, accuracy: 1.0)
     }
 }
