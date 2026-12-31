@@ -1,9 +1,18 @@
 # CalendarTodo
 
 <p>
-  <strong>轻量、原生的 macOS 14+ 屏幕边缘日程与待办驾驶舱（v3.0）</strong><br />
+  <strong>轻量、原生的 macOS 14+ 屏幕边缘日程与待办驾驶舱</strong><br />
   <a href="README_EN.md">English</a> ·
   <a href="https://github.com/wangLinWuYing/CalendarTodo/releases">下载 Release</a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/macOS-14.0+-000000?logo=apple&logoColor=white" alt="macOS 14.0+" />
+  <img src="https://img.shields.io/badge/Dependencies-0-2ea44f" alt="Zero Dependencies" />
+  <img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License" />
+  <a href="https://github.com/wangLinWuYing/CalendarTodo/releases/latest">
+    <img src="https://img.shields.io/github/v/release/wangLinWuYing/CalendarTodo?label=Release" alt="Latest Release" />
+  </a>
 </p>
 
 CalendarTodo 是一款基于 SwiftUI 与 AppKit 构建的纯原生 macOS 菜单栏应用，零第三方依赖、100% 本地运行。支持**边缘侧边栏 / 菜单栏下拉**双形态，集 Apple 日历双向编辑、提醒事项同步、会前强提醒一键入会、`⌘K` 命令面板、智能空档建议、番茄钟雨声白噪音、交互式桌面小组件与个人效率全家桶联动于一体。
@@ -43,7 +52,7 @@ CalendarTodo 是一款基于 SwiftUI 与 AppKit 构建的纯原生 macOS 菜单�
 - **备注内轻量 Checklist**：自动解析待办备注中的 `- [ ]` / `- [x]` 清单项，卡片内直接勾选并回写 Apple 提醒事项，Mac 与 iPhone 无缝同步。
 - **可折叠迷你月历 & 世界时钟条**：按月浏览任意日期并直接新建当日待办；可选在“接下来”顶部显示多时区世界时钟。
 
-### 深度专注与效率全家桶联动（v3.0）
+### 深度专注与效率全家桶联动
 - **多时长番茄钟 + 纯代码合成雨声白噪音**：支持 `15 / 25 / 45 / 60m` 专注与 `5m` 短休循环，通过 `AVAudioEngine` 零素材实时合成舒缓白噪音。
 - **7 天时间洞察 × `ActivityLogger`**：纯本地统计会议 vs 深度专注趋势；自动读取本地 [ActivityLogger](https://github.com/wangLinWuYing/ActivityLogger) 只读快照，叠加展示 7 天实际活跃时长、深度专注块与高频分类。
 - **一键转待办 × `ClipStack`**：待办页与 `⌘K` 面板支持一键读取剪贴板 / [ClipStack](https://github.com/wangLinWuYing/ClipStack) 最新内容并自动 NLP 解析入库，同时开放 `calendartodo://add?title=...`。

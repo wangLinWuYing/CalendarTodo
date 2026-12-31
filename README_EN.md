@@ -1,9 +1,18 @@
 # CalendarTodo
 
 <p>
-  <strong>A lightweight, native macOS 14+ screen-edge calendar &amp; todo cockpit (v3.0)</strong><br />
+  <strong>A lightweight, native macOS 14+ screen-edge calendar &amp; todo cockpit</strong><br />
   <a href="README.md">简体中文</a> ·
   <a href="https://github.com/wangLinWuYing/CalendarTodo/releases">Releases</a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/macOS-14.0+-000000?logo=apple&logoColor=white" alt="macOS 14.0+" />
+  <img src="https://img.shields.io/badge/Dependencies-0-2ea44f" alt="Zero Dependencies" />
+  <img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License" />
+  <a href="https://github.com/wangLinWuYing/CalendarTodo/releases/latest">
+    <img src="https://img.shields.io/github/v/release/wangLinWuYing/CalendarTodo?label=Release" alt="Latest Release" />
+  </a>
 </p>
 
 CalendarTodo is a 100% local, zero-dependency native macOS menu-bar app built with SwiftUI &amp; AppKit. Switch between a screen-edge slide-out sidebar and a classic menu-bar popover, manage Apple Calendar &amp; Reminders in real time, join meetings from pre-meeting floating alerts, reschedule on a draggable Day Timeline, focus with synthesized ambient rain noise, and bridge seamlessly with ActivityLogger, ClipStack, and MarkWrite.
