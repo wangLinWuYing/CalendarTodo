@@ -287,4 +287,209 @@ enum ReportExporter {
         }
         return lines.joined(separator: "\n")
     }
+
+    /// 群聊直贴纯文本日报（零 `#` / `**` / Markdown 表格，直接粘贴到微信、企微、飞书、钉钉）
+    static func dailyPlainChatText(
+        date: Date = Date(),
+        events: [CalendarEvent],
+        todos: [TodoItem],
+        focusStats: FocusDayStats,
+        activitySnapshot: ActivityLoggerBridgeSnapshot? = nil,
+        markWriteSnapshot: MarkWriteBridgeSnapshot? = nil
+    ) -> String {
+        let dateStr = CachedFormatters.dayKey(date)
+        let completed = todos.filter(\.isCompleted)
+        let pending = todos.filter { !$0.isCompleted }
+
+        var lines: [String] = ["【今日工作同步 · \(dateStr)】"]
+        if !completed.isEmpty {
+            lines.append("")
+            lines.append("一、今日已完成（\(completed.count) 项）")
+            for (idx, item) in completed.enumerated() {
+                lines.append("\(idx + 1). \(item.title)")
+            }
+        }
+        if !events.isEmpty {
+            lines.append("")
+            lines.append("二、今日会议与日程")
+            for e in events {
+                let t = e.isAllDay ? "全天" : "\(CachedFormatters.hhmm(e.startDate))-\(CachedFormatters.hhmm(e.endDate))"
+                lines.append("· \(t) \(e.title)")
+            }
+        }
+        if !pending.isEmpty {
+            lines.append("")
+            lines.append("三、明日继续跟进（\(pending.count) 项）")
+            for (idx, item) in pending.enumerated() {
+                lines.append("\(idx + 1). \(item.title)")
+            }
+        }
+        var footerParts: [String] = []
+        if focusStats.sessions > 0 {
+            footerParts.append("深度专注 \(focusStats.totalMinutes) 分钟")
+        }
+        if let activity = activitySnapshot, activity.focusMinutes > 0 {
+            footerParts.append("近 7 天专注块 \(activity.focusBlockCount) 段")
+        }
+        if let mw = markWriteSnapshot, mw.todayWordsDelta > 0 {
+            footerParts.append("文稿净增 +\(mw.todayWordsDelta) 字")
+        }
+        if !footerParts.isEmpty {
+            lines.append("")
+            lines.append("节奏备注：\(footerParts.joined(separator: " · "))")
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+
+/// 约会/对齐时间一键发空档：扫描未来 N 个工作日（自动避开中国法定节假日，兼容调休补班），汇总 ≥30 分钟的可用空档。
+enum FreeSlotFormatter {
+    enum Tone {
+        case polite
+        case concise
+    }
+
+    struct DaySlots: Equatable {
+        let dayLabel: String
+        let ranges: [String]
+    }
+
+    static func computeFreeSlots(
+        events: [CalendarEvent],
+        from now: Date = Date(),
+        workdays: Int = 3,
+        workStartHour: Int = 9,
+        workStartMinute: Int = 30,
+        workEndHour: Int = 18,
+        workEndMinute: Int = 30,
+        minGapMinutes: Int = 30,
+        calendar: Calendar = .current
+    ) -> [DaySlots] {
+        var result: [DaySlots] = []
+        let startDay = calendar.startOfDay(for: now)
+        var offset = 0
+        var scanned = 0
+
+        while result.count < workdays && scanned < 14 {
+            scanned += 1
+            guard let day = calendar.date(byAdding: .day, value: offset, to: startDay) else { break }
+            offset += 1
+
+            let cnInfo = ChineseCalendarHelper.info(for: day, calendar: calendar)
+            if cnInfo.badge == .holiday { continue }
+            let weekday = calendar.component(.weekday, from: day)
+            let isWeekend = (weekday == 1 || weekday == 7)
+            if isWeekend && cnInfo.badge != .workday { continue }
+
+            var startComps = calendar.dateComponents([.year, .month, .day], from: day)
+            startComps.hour = workStartHour
+            startComps.minute = workStartMinute
+            var endComps = startComps
+            endComps.hour = workEndHour
+            endComps.minute = workEndMinute
+            guard let windowStartRaw = calendar.date(from: startComps),
+                  let windowEnd = calendar.date(from: endComps),
+                  windowEnd > windowStartRaw else { continue }
+
+            // 如果是今天，起点不早于当前时间向上取整到 15 分钟
+            let effectiveStart: Date
+            if calendar.isDate(day, inSameDayAs: now), now > windowStartRaw {
+                let rounded = ceil(now.timeIntervalSince1970 / 900.0) * 900.0
+                effectiveStart = max(windowStartRaw, Date(timeIntervalSince1970: rounded))
+            } else {
+                effectiveStart = windowStartRaw
+            }
+            if windowEnd.timeIntervalSince(effectiveStart) < TimeInterval(minGapMinutes * 60) {
+                continue
+            }
+
+            let dayEvents = events
+                .filter { !$0.isAllDay && $0.endDate > effectiveStart && $0.startDate < windowEnd }
+                .sorted { $0.startDate < $1.startDate }
+
+            var gaps: [String] = []
+            var cursor = effectiveStart
+            let minGap = TimeInterval(minGapMinutes * 60)
+            for ev in dayEvents {
+                let busyStart = max(effectiveStart, ev.startDate)
+                let busyEnd = min(windowEnd, ev.endDate)
+                if busyStart.timeIntervalSince(cursor) >= minGap {
+                    gaps.append("\(CachedFormatters.hhmm(cursor))-\(CachedFormatters.hhmm(busyStart))")
+                }
+                if busyEnd > cursor { cursor = busyEnd }
+            }
+            if windowEnd.timeIntervalSince(cursor) >= minGap {
+                gaps.append("\(CachedFormatters.hhmm(cursor))-\(CachedFormatters.hhmm(windowEnd))")
+            }
+
+            guard !gaps.isEmpty else { continue }
+            let dayName: String
+            if calendar.isDate(day, inSameDayAs: now) {
+                dayName = "今天（\(CachedFormatters.monthDay(day))）"
+            } else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: startDay),
+                      calendar.isDate(day, inSameDayAs: tomorrow) {
+                dayName = "明天（\(CachedFormatters.monthDay(day))）"
+            } else {
+                let wd = CachedFormatters.weekday(day, language: .zh)
+                dayName = "\(CachedFormatters.monthDay(day))（\(wd)）"
+            }
+            result.append(DaySlots(dayLabel: dayName, ranges: gaps))
+        }
+        return result
+    }
+
+    static func formatAvailability(
+        events: [CalendarEvent],
+        from now: Date = Date(),
+        tone: Tone = .polite,
+        calendar: Calendar = .current
+    ) -> String {
+        let slots = computeFreeSlots(events: events, from: now, calendar: calendar)
+        guard !slots.isEmpty else {
+            return "接下来 3 个工作日日程已排满，方便的话我们可以约到下周，你看哪天合适？"
+        }
+        let body = slots.map { "· \($0.dayLabel)：\($0.ranges.joined(separator: "、"))" }.joined(separator: "\n")
+        switch tone {
+        case .polite:
+            return "你好，我近期以下几个时段比较方便，你看哪个时间合适：\n\(body)\n随时告知我，我来发会议邀请。"
+        case .concise:
+            return "近期空档：\n\(body)"
+        }
+    }
+}
+
+/// 剪贴板会议纪要/多行清单一键拆分为带 Checklist 子项的待办
+enum MeetingNotesChecklistImporter {
+    static func parse(_ raw: String) -> (title: String, notes: String)? {
+        let rawLines = raw
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: "\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !rawLines.isEmpty else { return nil }
+        if rawLines.count == 1 {
+            return (rawLines[0], "")
+        }
+
+        func stripBullet(_ line: String) -> String {
+            var s = line
+            let prefixes = ["- [ ] ", "- [x] ", "- [X] ", "- ", "* ", "• ", "· ", "☐ ", "☑ "]
+            for p in prefixes where s.hasPrefix(p) {
+                s = String(s.dropFirst(p.count)).trimmingCharacters(in: .whitespaces)
+                break
+            }
+            if let range = s.range(of: #"^\d+[\.、\)]\s*"#, options: .regularExpression) {
+                s.removeSubrange(range)
+            }
+            return s.trimmingCharacters(in: .whitespaces)
+        }
+
+        let cleaned = rawLines.map(stripBullet).filter { !$0.isEmpty }
+        guard let first = cleaned.first else { return nil }
+        if cleaned.count == 1 {
+            return (first, "")
+        }
+        let checklist = cleaned.dropFirst().map { "- [ ] \($0)" }.joined(separator: "\n")
+        return (first, checklist)
+    }
 }

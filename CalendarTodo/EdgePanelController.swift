@@ -194,6 +194,7 @@ class EdgePanelController {
 
         if inEdgeZone {
             guard settings.edgeTriggerEnabled else { return }
+            if settings.isMeetingShieldActive { return }
             if settings.pauseEdgeInFullscreen && isFullscreenSpace(on: screen) {
                 return
             }

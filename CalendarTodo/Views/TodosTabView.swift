@@ -143,11 +143,13 @@ struct TodosTab: View {
     }
 
     private func importFromClipboard() {
-        guard let raw = SuiteBridge.loadLatestClipText() else { return }
-        let parsed = NaturalLanguageTodoParser.parse(raw)
+        guard let raw = SuiteBridge.loadLatestClipText(),
+              let structured = MeetingNotesChecklistImporter.parse(raw) else { return }
+        let parsed = NaturalLanguageTodoParser.parse(structured.title)
         withAnimation {
             vm.addTodo(
                 title: parsed.title,
+                notes: structured.notes,
                 date: parsed.date ?? Date(),
                 priority: parsed.priority ?? .none,
                 listIdentifier: selectedListID,

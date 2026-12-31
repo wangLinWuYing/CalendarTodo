@@ -208,6 +208,12 @@ final class AppSettings: ObservableObject {
     @Published var edgeHoverDelayMs: Double {
         didSet { defaults.set(edgeHoverDelayMs, forKey: Keys.edgeHoverDelayMs) }
     }
+    /// 会议防打扰护盾截止时间（仅本次运行有效，护盾开启期间临时暂停边缘滑出）
+    @Published var meetingShieldUntil: Date? = nil
+    var isMeetingShieldActive: Bool {
+        guard let until = meetingShieldUntil else { return false }
+        return until > Date()
+    }
     @Published var menuBarDisplayMode: MenuBarDisplayMode {
         didSet { defaults.set(menuBarDisplayMode.rawValue, forKey: Keys.menuBarDisplayMode) }
     }

@@ -53,7 +53,10 @@ struct TodayTab: View {
                     focusStats: focusTimer.todayStats,
                     language: lang,
                     copiedReport: copiedReport,
-                    onCopyReport: copyDailyReport
+                    onCopyReport: copyDailyReport,
+                    onCopyPlainChatReport: copyDailyPlainChatReport,
+                    onCopyFreeSlotsPolite: { copyFreeSlots(tone: .polite) },
+                    onCopyFreeSlotsConcise: { copyFreeSlots(tone: .concise) }
                 )
 
                 HStack {
@@ -142,7 +145,22 @@ struct TodayTab: View {
                         ForEach(events) { EventRow(event: $0) }
                     }
                     if !todos.isEmpty {
-                        SectionLabel(text: L10n.t("待办", "Todos", language: lang), icon: "checkmark.circle", color: .green)
+                        HStack(spacing: 6) {
+                            SectionLabel(text: L10n.t("待办", "Todos", language: lang), icon: "checkmark.circle", color: .green)
+                            Spacer()
+                            if todos.contains(where: { !$0.isCompleted }) {
+                                Button(L10n.t("余项移明早 9:00", "Move Left to 9 AM", language: lang)) {
+                                    withAnimation { _ = vm.postponeTodayRemainingTodos(hour: 9) }
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(.secondary)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color.primary.opacity(0.06), in: Capsule())
+                                .help(L10n.t("将今日未完成待办统一移到明天上午 9:00", "Move remaining todos to tomorrow 09:00", language: lang))
+                            }
+                        }
                         ForEach(todos) { TodoDetailRow(item: $0) }
                     }
                     if events.isEmpty && todos.isEmpty && overdue.isEmpty {
@@ -167,10 +185,32 @@ struct TodayTab: View {
             events: events,
             todos: todos,
             focusStats: focusTimer.todayStats,
+            activitySnapshot: SuiteBridge.loadActivityLoggerSnapshot(),
+            markWriteSnapshot: SuiteBridge.loadMarkWriteSnapshot(),
             language: lang
         )
+        copyToPasteboard(md)
+    }
+
+    private func copyDailyPlainChatReport() {
+        let text = ReportExporter.dailyPlainChatText(
+            events: events,
+            todos: todos,
+            focusStats: focusTimer.todayStats,
+            activitySnapshot: SuiteBridge.loadActivityLoggerSnapshot(),
+            markWriteSnapshot: SuiteBridge.loadMarkWriteSnapshot()
+        )
+        copyToPasteboard(text)
+    }
+
+    private func copyFreeSlots(tone: FreeSlotFormatter.Tone) {
+        let text = FreeSlotFormatter.formatAvailability(events: vm.visibleCalendarEvents, tone: tone)
+        copyToPasteboard(text)
+    }
+
+    private func copyToPasteboard(_ text: String) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(md, forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
         withAnimation { copiedReport = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
             withAnimation { copiedReport = false }
@@ -188,6 +228,9 @@ struct TodaySummaryCard: View {
     var language: AppLanguage = .zh
     var copiedReport: Bool = false
     var onCopyReport: (() -> Void)? = nil
+    var onCopyPlainChatReport: (() -> Void)? = nil
+    var onCopyFreeSlotsPolite: (() -> Void)? = nil
+    var onCopyFreeSlotsConcise: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 14) {
@@ -210,23 +253,43 @@ struct TodaySummaryCard: View {
                     .font(.system(size: 13))
                     .foregroundColor(overdue > 0 ? .red : .secondary)
                 if focusStats.sessions > 0 {
-                    Text(L10n.t("🍅 今日专注 \(focusStats.sessions) 次 · \(focusStats.totalMinutes) 分钟",
-                                "🍅 Focus \(focusStats.sessions)x · \(focusStats.totalMinutes)m", language: language))
+                    Text(L10n.t("专注 \(focusStats.sessions) 次 · \(focusStats.totalMinutes) 分钟",
+                                "Focus \(focusStats.sessions)x · \(focusStats.totalMinutes)m", language: language))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.orange)
                 }
             }
             Spacer()
             if let onCopyReport {
-                Button(action: onCopyReport) {
+                Menu {
+                    if let onCopyPlainChatReport {
+                        Button(L10n.t("复制群聊直贴日报（微信/飞书）", "Copy Plain Chat Report", language: language)) {
+                            onCopyPlainChatReport()
+                        }
+                    }
+                    Button(L10n.t("复制三方融合 Markdown 日报", "Copy Markdown Daily Report", language: language)) {
+                        onCopyReport()
+                    }
+                    if let onCopyFreeSlotsPolite, let onCopyFreeSlotsConcise {
+                        Divider()
+                        Button(L10n.t("复制近期空档（礼貌约会）", "Copy Free Slots (Polite)", language: language)) {
+                            onCopyFreeSlotsPolite()
+                        }
+                        Button(L10n.t("复制近期空档（简洁版）", "Copy Free Slots (Concise)", language: language)) {
+                            onCopyFreeSlotsConcise()
+                        }
+                    }
+                } label: {
                     Image(systemName: copiedReport ? "checkmark" : "doc.on.doc")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundColor(copiedReport ? .green : .secondary)
                         .frame(width: 30, height: 30)
                         .background(Color.primary.opacity(0.07), in: Circle())
                 }
-                .buttonStyle(.plain)
-                .help(L10n.t("复制 Markdown 日报", "Copy Markdown Daily Report", language: language))
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help(L10n.t("一键复制群聊日报、完整 Markdown 日报或近 3 个工作日约会空档", "Copy daily report or next 3-day free slots", language: language))
             }
         }
         .padding(14)

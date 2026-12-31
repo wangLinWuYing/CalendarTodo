@@ -590,6 +590,53 @@ class AppViewModel: ObservableObject {
         return count
     }
 
+    /// 晚间一键收尾：把今日未完成待办统一平滑移至明早指定整点（默认 09:00）。
+    @discardableResult
+    func postponeTodayRemainingTodos(hour: Int = 9) -> Int {
+        let cal = Calendar.current
+        let tomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: Date())) ?? Date()
+        var comps = cal.dateComponents([.year, .month, .day], from: tomorrow)
+        comps.hour = hour
+        comps.minute = 0
+        let targetDate = cal.date(from: comps) ?? tomorrow
+
+        let remainingIDs = Set(todosToday().filter { !$0.isCompleted }.map(\.id))
+        guard !remainingIDs.isEmpty else { return 0 }
+
+        var count = 0
+        var batchedReminderSave = false
+        for i in todos.indices where remainingIDs.contains(todos[i].id) {
+            todos[i].date = targetDate
+            if let reminder = reminder(for: todos[i]) {
+                apply(
+                    title: todos[i].title,
+                    notes: todos[i].notes,
+                    date: targetDate,
+                    priority: todos[i].priority,
+                    completed: todos[i].isCompleted,
+                    recurrence: todos[i].recurrence,
+                    to: reminder
+                )
+                do {
+                    try eventStore.save(reminder, commit: false)
+                    batchedReminderSave = true
+                } catch {
+                    remindersAccess = .failed("提醒事项保存失败：\(error.localizedDescription)")
+                }
+            }
+            count += 1
+        }
+        if batchedReminderSave {
+            do {
+                try eventStore.commit()
+            } catch {
+                remindersAccess = .failed("提醒事项保存失败：\(error.localizedDescription)")
+            }
+        }
+        save()
+        return count
+    }
+
     @discardableResult
     func scheduleTimeBlock(for item: TodoItem, start: Date, durationMinutes: Int = 30) -> Bool {
         let end = start.addingTimeInterval(TimeInterval(max(15, durationMinutes) * 60))

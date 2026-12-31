@@ -1010,4 +1010,53 @@ final class CalendarTodoTests: XCTestCase {
             "今日 · 定稿日"
         )
     }
+
+    func testWave9FreeSlotFormatterPlainChatReportAndChecklistImport() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        // 2026-09-30 (Wed) 09:00; 10/1-10/7 are China National Day statutory holidays!
+        let ref = cal.date(from: DateComponents(year: 2026, month: 9, day: 30, hour: 9, minute: 0))!
+        let busyStart = cal.date(from: DateComponents(year: 2026, month: 9, day: 30, hour: 10, minute: 0))!
+        let busyEnd = cal.date(from: DateComponents(year: 2026, month: 9, day: 30, hour: 11, minute: 30))!
+        let meeting = CalendarEvent(
+            id: "m1",
+            title: "项目评审",
+            startDate: busyStart,
+            endDate: busyEnd,
+            isAllDay: false,
+            calendar: "工作"
+        )
+        let slots = FreeSlotFormatter.computeFreeSlots(events: [meeting], from: ref, workdays: 2, calendar: cal)
+        XCTAssertEqual(slots.count, 2)
+        XCTAssertTrue(slots[0].dayLabel.contains("今天"))
+        XCTAssertTrue(slots[0].ranges.contains("09:30-10:00"))
+        XCTAssertTrue(slots[0].ranges.contains("11:30-18:30"))
+        // Second workday must skip 10/1..10/7 National Day holiday and land on 10/8!
+        XCTAssertTrue(slots[1].dayLabel.contains("10/8"), "Expected 10/8 after statutory holiday, got \(slots[1].dayLabel)")
+
+        let polite = FreeSlotFormatter.formatAvailability(events: [meeting], from: ref, tone: .polite, calendar: cal)
+        XCTAssertTrue(polite.contains("你好"))
+        XCTAssertTrue(polite.contains("11:30-18:30"))
+
+        let chat = ReportExporter.dailyPlainChatText(
+            date: ref,
+            events: [meeting],
+            todos: [
+                TodoItem(title: "交付版本方案", date: ref, isCompleted: true),
+                TodoItem(title: "同步上线清单", date: ref, isCompleted: false),
+            ],
+            focusStats: FocusDayStats(sessions: 2, totalMinutes: 50)
+        )
+        XCTAssertTrue(chat.contains("【今日工作同步"))
+        XCTAssertTrue(chat.contains("交付版本方案"))
+        XCTAssertTrue(chat.contains("同步上线清单"))
+        XCTAssertFalse(chat.contains("##"))
+        XCTAssertFalse(chat.contains("**"))
+
+        let imported = MeetingNotesChecklistImporter.parse("产品评审行动项\n1. 确认交互稿\n- 补充边界用例\n• 周五前发版")
+        XCTAssertEqual(imported?.title, "产品评审行动项")
+        XCTAssertTrue(imported?.notes.contains("- [ ] 确认交互稿") == true)
+        XCTAssertTrue(imported?.notes.contains("- [ ] 补充边界用例") == true)
+        XCTAssertTrue(imported?.notes.contains("- [ ] 周五前发版") == true)
+    }
 }

@@ -78,7 +78,7 @@ final class MeetingAlertController {
     func showBanner(for event: CalendarEvent) {
         dismiss()
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
-        let width: CGFloat = 430
+        let width: CGFloat = 486
         let height: CGFloat = 78
         let sf = screen.visibleFrame
         let frame = NSRect(x: sf.midX - width / 2, y: sf.maxY - height - 16, width: width, height: height)
@@ -102,6 +102,15 @@ final class MeetingAlertController {
             event: event,
             meetingLink: link,
             onJoin: { [weak self] in
+                if let url = link?.url {
+                    NSWorkspace.shared.open(url)
+                }
+                self?.dismiss()
+            },
+            onShieldJoin: { [weak self] in
+                let durationMins = max(15, Int(round(event.endDate.timeIntervalSince(event.startDate) / 60)))
+                self?.settings?.meetingShieldUntil = max(event.endDate, Date().addingTimeInterval(30 * 60))
+                SuiteBridge.postMeetingStarting(title: event.title, minutesUntilStart: 0, durationMinutes: durationMins)
                 if let url = link?.url {
                     NSWorkspace.shared.open(url)
                 }
@@ -161,6 +170,7 @@ struct MeetingAlertBannerView: View {
     let event: CalendarEvent
     let meetingLink: MeetingLink?
     let onJoin: () -> Void
+    let onShieldJoin: () -> Void
     let onSnooze: () -> Void
     let onDismiss: () -> Void
 
@@ -210,13 +220,24 @@ struct MeetingAlertBannerView: View {
             .buttonStyle(.plain)
             .help("5 分钟后再次提醒")
 
+            Button(action: onShieldJoin) {
+                Label("护盾入会", systemImage: "shield.lefthalf.filled")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6.5)
+                    .background(Color(red: 0.118, green: 0.549, blue: 0.463), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .help("开启投屏防尴尬护盾：暂停剪贴板记录、临时屏蔽边缘侧栏滑出并进入会议")
+
             if meetingLink != nil {
                 Button(action: onJoin) {
-                    Text("立即入会")
+                    Text("入会")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(.white)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 7)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6.5)
                         .background(Color.blue, in: Capsule())
                 }
                 .buttonStyle(.plain)
