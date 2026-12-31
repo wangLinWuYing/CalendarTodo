@@ -932,7 +932,8 @@ class AppViewModel: ObservableObject {
             totalToday: todayTodos.count,
             overdueCount: todosOverdue().count,
             lunarLabel: ChineseCalendarHelper.widgetLunarLabel(for: now),
-            festivalCountdown: ChineseCalendarHelper.nextFestivalCountdown(from: now)
+            festivalCountdown: CountdownEvent.nextCountdownLabel(from: now)
+                ?? ChineseCalendarHelper.nextFestivalCountdown(from: now)
         )
     }
 

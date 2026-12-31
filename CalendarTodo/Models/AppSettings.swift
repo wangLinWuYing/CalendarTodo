@@ -3,6 +3,47 @@ import SwiftUI
 import ServiceManagement
 import Carbon.HIToolbox
 
+struct CountdownEvent: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var title: String
+    var targetDate: Date
+
+    static let defaultsKey = "calendarTodo.customCountdowns"
+
+    static func load(from defaults: UserDefaults = .standard) -> [CountdownEvent] {
+        guard let data = defaults.data(forKey: defaultsKey),
+              let list = try? JSONDecoder().decode([CountdownEvent].self, from: data) else {
+            return []
+        }
+        return list.sorted { $0.targetDate < $1.targetDate }
+    }
+
+    static func save(_ list: [CountdownEvent], to defaults: UserDefaults = .standard) {
+        if let data = try? JSONEncoder().encode(list) {
+            defaults.set(data, forKey: defaultsKey)
+        }
+    }
+
+    static func nextCountdownLabel(
+        from date: Date = Date(),
+        events: [CountdownEvent]? = nil,
+        calendar: Calendar = .current
+    ) -> String? {
+        let list = events ?? load()
+        let today = calendar.startOfDay(for: date)
+        let upcoming = list
+            .map { ev -> (String, Int) in
+                let target = calendar.startOfDay(for: ev.targetDate)
+                let days = calendar.dateComponents([.day], from: today, to: target).day ?? -1
+                return (ev.title.trimmingCharacters(in: .whitespacesAndNewlines), days)
+            }
+            .filter { !$0.0.isEmpty && $0.1 >= 0 && $0.1 <= 365 }
+            .sorted { $0.1 < $1.1 }
+        guard let first = upcoming.first else { return nil }
+        return first.1 == 0 ? "今日 · \(first.0)" : "距\(first.0) \(first.1) 天"
+    }
+}
+
 enum AppearanceMode: String, CaseIterable, Identifiable {
     case system
     case light

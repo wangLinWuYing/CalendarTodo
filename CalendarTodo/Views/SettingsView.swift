@@ -7,6 +7,9 @@ struct SettingsView: View {
     @Binding var isPresented: Bool
     @StateObject private var updateChecker = UpdateChecker()
     @State private var resolvedSuiteApps: [String: (url: URL, icon: NSImage)] = [:]
+    @State private var countdowns: [CountdownEvent] = CountdownEvent.load()
+    @State private var newCountdownTitle: String = ""
+    @State private var newCountdownDate: Date = Calendar.current.date(byAdding: .day, value: 14, to: Date()) ?? Date()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -51,6 +54,51 @@ struct SettingsView: View {
 
                         Toggle("月历显示农历与法定节假日「休/班」", isOn: $settings.showChineseCalendar)
                             .font(.system(size: 12))
+                    }
+
+                    settingsGroup("倒数日 / 纪念日（同步至素瓷日签小组件）") {
+                        HStack(spacing: 6) {
+                            TextField("如：考研 / 交稿截止 / 发薪日", text: $newCountdownTitle)
+                                .textFieldStyle(.roundedBorder)
+                                .font(.system(size: 12))
+                            DatePicker("", selection: $newCountdownDate, displayedComponents: .date)
+                                .labelsHidden()
+                                .datePickerStyle(.compact)
+                            Button("添加") {
+                                let t = newCountdownTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !t.isEmpty else { return }
+                                countdowns.append(CountdownEvent(title: t, targetDate: newCountdownDate))
+                                countdowns.sort { $0.targetDate < $1.targetDate }
+                                CountdownEvent.save(countdowns)
+                                newCountdownTitle = ""
+                            }
+                            .controlSize(.small)
+                            .disabled(newCountdownTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                        if countdowns.isEmpty {
+                            Text("未添加自定义倒数日时，素瓷日签将自动显示下一个中国传统节日倒数。")
+                                .font(.system(size: 11))
+                                .foregroundColor(.secondary)
+                        } else {
+                            ForEach(countdowns) { item in
+                                HStack(spacing: 6) {
+                                    Text(item.title).font(.system(size: 12, weight: .medium))
+                                    Spacer()
+                                    if let label = CountdownEvent.nextCountdownLabel(events: [item]) {
+                                        Text(label)
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundColor(Color(red: 0.875, green: 0.420, blue: 0.153))
+                                    }
+                                    Button {
+                                        countdowns.removeAll { $0.id == item.id }
+                                        CountdownEvent.save(countdowns)
+                                    } label: {
+                                        Image(systemName: "trash").font(.system(size: 10.5)).foregroundColor(.secondary)
+                                    }
+                                    .buttonStyle(.borderless)
+                                }
+                            }
+                        }
                     }
 
                     settingsGroup("窗口形态与屏幕边缘") {

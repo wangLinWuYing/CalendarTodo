@@ -989,5 +989,25 @@ final class CalendarTodoTests: XCTestCase {
         XCTAssertEqual(decoded.completedToday, 1)
         XCTAssertNil(decoded.lunarLabel)
         XCTAssertNil(decoded.festivalCountdown)
+
+        let future = cal.date(byAdding: .day, value: 15, to: winterSolstice)!
+        let past = cal.date(byAdding: .day, value: -3, to: winterSolstice)!
+        let labelCustom = CountdownEvent.nextCountdownLabel(
+            from: winterSolstice,
+            events: [
+                CountdownEvent(title: "已过期", targetDate: past),
+                CountdownEvent(title: "交稿", targetDate: future),
+            ],
+            calendar: cal
+        )
+        XCTAssertEqual(labelCustom, "距交稿 15 天")
+        XCTAssertEqual(
+            CountdownEvent.nextCountdownLabel(
+                from: winterSolstice,
+                events: [CountdownEvent(title: "定稿日", targetDate: winterSolstice)],
+                calendar: cal
+            ),
+            "今日 · 定稿日"
+        )
     }
 }
