@@ -74,6 +74,60 @@ enum ChineseCalendarHelper {
         "2027-02-14", "2027-04-24", "2027-09-26", "2027-10-09"
     ]
 
+    /// 21st-century (2000-2099) C-constants for the 24 Solar Terms, ordered Jan -> Dec (2 per month).
+    private static let solarTermNames = [
+        "小寒", "大寒", "立春", "雨水", "惊蛰", "春分",
+        "清明", "谷雨", "立夏", "小满", "芒种", "夏至",
+        "小暑", "大暑", "立秋", "处暑", "白露", "秋分",
+        "寒露", "霜降", "立冬", "小雪", "大雪", "冬至"
+    ]
+    private static let solarTermC21: [Double] = [
+        5.4055, 20.12, 3.87, 18.73, 5.63, 20.646,
+        4.81, 20.1, 5.52, 21.04, 5.678, 21.37,
+        7.108, 22.83, 7.5, 23.13, 7.646, 23.042,
+        8.318, 23.438, 7.438, 22.36, 7.18, 21.94
+    ]
+
+    /// Returns the Chinese 24 Solar Term name for `date` if it falls on one (2000-2099).
+    static func solarTerm(year: Int, month: Int, day: Int) -> String? {
+        guard (2000...2099).contains(year), (1...12).contains(month) else { return nil }
+        let y = year % 100
+        let leapAdjust = (y - 1) / 4
+        let firstIdx = (month - 1) * 2
+        for offset in 0...1 {
+            let idx = firstIdx + offset
+            let c = solarTermC21[idx]
+            let l = (month == 1 || month == 2) ? leapAdjust : (y / 4)
+            let termDay = Int(Double(y) * 0.2422 + c) - l
+            if day == termDay {
+                return solarTermNames[idx]
+            }
+        }
+        return nil
+    }
+
+    /// Concise Chinese lunar + solar term / holiday summary for today's banner.
+    static func todayBannerText(for date: Date = Date(), calendar: Calendar = gregorianCalendar) -> String {
+        var lCal = chineseCalendar
+        lCal.timeZone = calendar.timeZone
+        let lComps = lCal.dateComponents([.month, .day, .isLeapMonth], from: date)
+        let lMonth = lComps.month ?? 1
+        let lDay = lComps.day ?? 1
+        let isLeap = lComps.isLeapMonth ?? false
+        let monthStr = (isLeap ? "闰" : "") + (lMonth >= 1 && lMonth <= lunarMonths.count ? lunarMonths[lMonth - 1] : "")
+        let dayStr = (lDay >= 1 && lDay <= lunarDays.count) ? lunarDays[lDay - 1] : ""
+        let gComps = calendar.dateComponents([.year, .month, .day], from: date)
+        var parts = ["农历 \(monthStr)\(dayStr)"]
+        if let term = solarTerm(year: gComps.year ?? 2026, month: gComps.month ?? 1, day: gComps.day ?? 1) {
+            parts.append("今日\(term)")
+        }
+        let info = info(for: date, calendar: calendar)
+        if let badge = info.badge {
+            parts.append(badge == .holiday ? "法定节假日" : "调休工作日")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     static func info(for date: Date, calendar: Calendar = gregorianCalendar) -> ChineseCalendarInfo {
         let gComps = calendar.dateComponents([.year, .month, .day], from: date)
         let year = gComps.year ?? 2026
@@ -119,14 +173,17 @@ enum ChineseCalendarHelper {
             }
         }
 
-        // 3. Major Gregorian festivals & Qingming
+        // 3. Major Gregorian festivals
         switch (month, day) {
         case (1, 1): return ChineseCalendarInfo(subtitle: "元旦", isFestival: true, badge: badge)
-        case (4, 4) where year % 4 == 0, (4, 5) where year % 4 != 0:
-            return ChineseCalendarInfo(subtitle: "清明", isFestival: true, badge: badge)
         case (5, 1): return ChineseCalendarInfo(subtitle: "劳动", isFestival: true, badge: badge)
         case (10, 1): return ChineseCalendarInfo(subtitle: "国庆", isFestival: true, badge: badge)
         default: break
+        }
+
+        // 4. 24 Solar Terms (covers 清明, 立春, 夏至, 冬至, etc.)
+        if let term = solarTerm(year: year, month: month, day: day) {
+            return ChineseCalendarInfo(subtitle: term, isFestival: true, badge: badge)
         }
 
         // 4. First day of lunar month displays month name; otherwise lunar day

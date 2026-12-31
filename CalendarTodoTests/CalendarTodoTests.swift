@@ -952,6 +952,15 @@ final class CalendarTodoTests: XCTestCase {
         let nationalDay = ChineseCalendarHelper.info(for: makeDate(2026, 10, 1), calendar: cal)
         XCTAssertEqual(nationalDay.subtitle, "国庆")
         XCTAssertEqual(nationalDay.badge, .holiday)
+
+        // 24 Solar Terms
+        XCTAssertEqual(ChineseCalendarHelper.solarTerm(year: 2026, month: 2, day: 4), "立春")
+        XCTAssertEqual(ChineseCalendarHelper.solarTerm(year: 2026, month: 4, day: 5), "清明")
+        XCTAssertEqual(ChineseCalendarHelper.solarTerm(year: 2026, month: 6, day: 21), "夏至")
+        XCTAssertEqual(ChineseCalendarHelper.solarTerm(year: 2026, month: 12, day: 22), "冬至")
+        let banner = ChineseCalendarHelper.todayBannerText(for: makeDate(2026, 12, 22), calendar: cal)
+        XCTAssertTrue(banner.contains("农历"))
+        XCTAssertTrue(banner.contains("今日冬至"))
     }
 
     func testAmbientNoiseProfilesToggleCleanly() {

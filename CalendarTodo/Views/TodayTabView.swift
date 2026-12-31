@@ -29,6 +29,21 @@ struct TodayTab: View {
                     CalendarPermissionCard()
                 }
 
+                if settings.showChineseCalendar && !lang.isEnglish {
+                    HStack(spacing: 6) {
+                        Image(systemName: "leaf")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(Color(red: 0.118, green: 0.549, blue: 0.463))
+                        Text(ChineseCalendarHelper.todayBannerText())
+                            .font(.system(size: 11.5))
+                            .foregroundColor(.secondary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+
                 TodaySummaryCard(
                     events: events.count,
                     done: done,
