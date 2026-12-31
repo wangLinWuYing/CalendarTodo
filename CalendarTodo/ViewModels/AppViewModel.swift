@@ -930,7 +930,9 @@ class AppViewModel: ObservableObject {
             todos: Array(widgetTodos),
             completedToday: todayTodos.filter(\.isCompleted).count,
             totalToday: todayTodos.count,
-            overdueCount: todosOverdue().count
+            overdueCount: todosOverdue().count,
+            lunarLabel: ChineseCalendarHelper.widgetLunarLabel(for: now),
+            festivalCountdown: ChineseCalendarHelper.nextFestivalCountdown(from: now)
         )
     }
 

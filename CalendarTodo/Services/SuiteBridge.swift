@@ -248,6 +248,7 @@ enum SuiteBridge {
         static let focusEnded = Notification.Name("com.wanglinwuying.suite.focus.ended")
         static let meetingStarting = Notification.Name("com.wanglinwuying.suite.meeting.starting")
         static let appearanceChanged = Notification.Name("com.wanglinwuying.suite.appearance.changed")
+        static let presetApplied = Notification.Name("com.wanglinwuying.suite.preset.applied")
     }
 
     static var defaultActivityLoggerURL: URL {
@@ -374,6 +375,16 @@ enum SuiteBridge {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         DistributedNotificationCenter.default().postNotificationName(
             EventName.appearanceChanged,
+            object: nil,
+            userInfo: ["mode": mode, "source": "CalendarTodo"],
+            deliverImmediately: true
+        )
+    }
+
+    static func postScenePreset(_ mode: String) {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        DistributedNotificationCenter.default().postNotificationName(
+            EventName.presetApplied,
             object: nil,
             userInfo: ["mode": mode, "source": "CalendarTodo"],
             deliverImmediately: true

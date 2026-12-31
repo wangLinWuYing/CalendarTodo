@@ -120,6 +120,23 @@ enum ChineseCalendarHelper {
         return nil
     }
 
+    /// Short Chinese lunar + solar term label for the porcelain daily-card desktop widget.
+    static func widgetLunarLabel(for date: Date = Date(), calendar: Calendar = gregorianCalendar) -> String {
+        var lCal = chineseCalendar
+        lCal.timeZone = calendar.timeZone
+        let lComps = lCal.dateComponents([.month, .day, .isLeapMonth], from: date)
+        let lMonth = lComps.month ?? 1
+        let lDay = lComps.day ?? 1
+        let isLeap = lComps.isLeapMonth ?? false
+        let monthStr = (isLeap ? "闰" : "") + (lMonth >= 1 && lMonth <= lunarMonths.count ? lunarMonths[lMonth - 1] : "")
+        let dayStr = (lDay >= 1 && lDay <= lunarDays.count) ? lunarDays[lDay - 1] : ""
+        let gComps = calendar.dateComponents([.year, .month, .day], from: date)
+        if let term = solarTerm(year: gComps.year ?? 2026, month: gComps.month ?? 1, day: gComps.day ?? 1) {
+            return "\(monthStr)\(dayStr) · \(term)"
+        }
+        return "农历 \(monthStr)\(dayStr)"
+    }
+
     /// Concise Chinese lunar + solar term / holiday summary for today's banner.
     static func todayBannerText(for date: Date = Date(), calendar: Calendar = gregorianCalendar) -> String {
         var lCal = chineseCalendar

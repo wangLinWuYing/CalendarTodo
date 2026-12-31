@@ -974,4 +974,20 @@ final class CalendarTodoTests: XCTestCase {
             XCTAssertFalse(gen.isPlaying)
         }
     }
+
+    func testWidgetSnapshotCarriesPorcelainLunarInfoAndDecodesLegacyJSON() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let winterSolstice = cal.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 12))!
+        let label = ChineseCalendarHelper.widgetLunarLabel(for: winterSolstice, calendar: cal)
+        XCTAssertTrue(label.contains("冬至"))
+
+        let legacyJSON = """
+        {"updatedAt":0,"events":[],"todos":[],"completedToday":1,"totalToday":3,"overdueCount":0}
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(CalendarTodoWidgetSnapshot.self, from: legacyJSON)
+        XCTAssertEqual(decoded.completedToday, 1)
+        XCTAssertNil(decoded.lunarLabel)
+        XCTAssertNil(decoded.festivalCountdown)
+    }
 }

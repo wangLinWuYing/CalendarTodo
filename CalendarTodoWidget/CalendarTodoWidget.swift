@@ -38,7 +38,9 @@ struct CompleteTodoWidgetIntent: AppIntent {
             todos: updatedTodos,
             completedToday: completedCount,
             totalToday: snapshot.totalToday,
-            overdueCount: snapshot.overdueCount
+            overdueCount: snapshot.overdueCount,
+            lunarLabel: snapshot.lunarLabel,
+            festivalCountdown: snapshot.festivalCountdown
         )
         updated.save()
 
@@ -93,19 +95,27 @@ struct CalendarTodoTimelineProvider: TimelineProvider {
             ],
             completedToday: 2,
             totalToday: 4,
-            overdueCount: 0
+            overdueCount: 0,
+            lunarLabel: "冬月廿三 · 素瓷日签",
+            festivalCountdown: "距春节 28 天"
         )
     }
 }
 
 struct CalendarTodoWidgetView: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
     let entry: CalendarTodoEntry
 
     private static let amberPersimmon = Color(red: 0.875, green: 0.420, blue: 0.153)
     private static let pineJade = Color(red: 0.118, green: 0.549, blue: 0.463)
+    private static let porcelainSurface = Color(red: 0.969, green: 0.961, blue: 0.941)
+    private static let inkSurface = Color(red: 0.106, green: 0.110, blue: 0.118)
 
     private var snap: CalendarTodoWidgetSnapshot { entry.snapshot }
+    private var widgetBackground: Color {
+        colorScheme == .dark ? Self.inkSurface : Self.porcelainSurface
+    }
 
     var body: some View {
         Group {
@@ -117,11 +127,11 @@ struct CalendarTodoWidgetView: View {
         }
         .tint(Self.amberPersimmon)
         .widgetURL(URL(string: "calendartodo://today"))
-        .containerBackground(.fill.tertiary, for: .widget)
+        .containerBackground(widgetBackground, for: .widget)
     }
 
     private var smallLayout: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
                 Circle()
                     .fill(Self.amberPersimmon)
@@ -132,6 +142,22 @@ struct CalendarTodoWidgetView: View {
                 Text("\(snap.completedToday)/\(snap.totalToday)")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundColor(Self.amberPersimmon)
+            }
+
+            if let lunar = snap.lunarLabel, !lunar.isEmpty {
+                HStack(spacing: 4) {
+                    Text(lunar)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if let countdown = snap.festivalCountdown {
+                        Text(countdown)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundColor(Self.amberPersimmon)
+                            .lineLimit(1)
+                    }
+                }
             }
 
             if let nextEvent = snap.events.first(where: { !$0.isAllDay && $0.endDate > entry.date }) ?? snap.events.first {
@@ -180,9 +206,23 @@ struct CalendarTodoWidgetView: View {
                     Circle()
                         .fill(Self.amberPersimmon)
                         .frame(width: 7, height: 7)
-                    Text("今日日程")
+                    Text(entry.date, format: .dateTime.locale(Locale(identifier: "zh_CN")).month().day())
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(.primary)
+                    if let lunar = snap.lunarLabel, !lunar.isEmpty {
+                        Text(lunar)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                if let countdown = snap.festivalCountdown {
+                    Text(countdown)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(Self.amberPersimmon)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Self.amberPersimmon.opacity(0.11), in: Capsule())
                 }
 
                 if snap.events.isEmpty {

@@ -24,6 +24,28 @@ struct CalendarTodoWidgetSnapshot: Codable, Equatable {
     let completedToday: Int
     let totalToday: Int
     let overdueCount: Int
+    let lunarLabel: String?
+    let festivalCountdown: String?
+
+    init(
+        updatedAt: Date,
+        events: [WidgetEventItem],
+        todos: [WidgetTodoItem],
+        completedToday: Int,
+        totalToday: Int,
+        overdueCount: Int,
+        lunarLabel: String? = nil,
+        festivalCountdown: String? = nil
+    ) {
+        self.updatedAt = updatedAt
+        self.events = events
+        self.todos = todos
+        self.completedToday = completedToday
+        self.totalToday = totalToday
+        self.overdueCount = overdueCount
+        self.lunarLabel = lunarLabel
+        self.festivalCountdown = festivalCountdown
+    }
 
     static var defaultFileURL: URL {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
