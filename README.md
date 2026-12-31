@@ -15,7 +15,9 @@
   </a>
 </p>
 
-CalendarTodo 是一款基于 SwiftUI 与 AppKit 构建的纯原生 macOS 菜单栏应用，零第三方依赖、100% 本地运行。支持**边缘侧边栏 / 菜单栏下拉**双形态，集 Apple 日历双向编辑、提醒事项同步、会前强提醒一键入会、`⌘K` 命令面板、智能空档建议、番茄钟雨声白噪音、交互式桌面小组件与个人效率全家桶联动于一体。
+CalendarTodo 是一款基于 SwiftUI 与 AppKit 构建的纯原生 macOS 贴边日程与专注应用，属于 [素序 · SuSuite（1 + 4）](https://wanglinwuying.github.io/SuSuite/) 开源免费生态，零第三方依赖、100% 本地运行。支持**边缘侧边栏 / 菜单栏下拉**双形态，集 Apple 日历双向同步、中国农历/24 节气/2025–2027 法定「休/班」、**近 3 工作日一键发约会空档**、**护盾入会防投屏社死**、**群聊直贴纯文本日报**、番茄钟四档本机合成氛围音与「素瓷日签」桌面小组件于一体。
+
+> **Homebrew 一键安装**：`brew install --cask wangLinWuYing/tap/calendartodo` · [隐私与权限说明](PRIVACY.md)
 
 ## 界面预览
 
@@ -36,7 +38,14 @@ CalendarTodo 是一款基于 SwiftUI 与 AppKit 构建的纯原生 macOS 菜单�
   </tr>
 </table>
 
-## 核心特性
+## 核心特性（v3.5.0）
+
+### 职场与日常高光能力（Wave 6–11 新增）
+- **中国农历、24 节气、法定「休/班」与自定义倒数日**：内置 2025–2027 法定节假日与调休补班角标，支持添加发薪日/交稿日/生日倒数日，并同步至「素瓷日签」自适应桌面小组件。
+- **近 3 个工作日一键发约会空档**：自动扫描未来 3 个工作日（自动跳过法定休假日、兼容调休补班，过滤 <30 分钟碎片），一键复制礼貌/简洁中文约会空档话术。
+- **「护盾入会」投屏防社死**：会前悬浮提醒一键开启投屏护盾，同步通知 ClipStack 暂停剪贴板记录并临时屏蔽边缘侧栏滑出。
+- **群聊直贴纯文本日报 & 晚间收尾（支持 6 秒撤销）**：今日卡片与 `⌘K` 支持一键复制零 Markdown 符号的微信/飞书群聊日报；点「余项移明早 9:00」一键收工，附 6 秒撤销条不怕误触；复制多行会议纪要一键拆成带 `- [ ]` 子清单的待办。
+- **四档本机合成氛围音**：内置细雨、林风、炉火、书房四档纯代码合成白噪音与风铃完成提示音，零音频包体积、不联网。
 
 ### 交互与窗口形态
 - **双形态窗口（边缘侧边栏 / 菜单栏下拉）**：自由切换左右屏幕边缘悬停滑出或经典菜单栏下拉 Popover；支持多显示器定位、Pin 钉住常驻与全屏应用防误触。
@@ -77,11 +86,13 @@ xcodebuild test -project CalendarTodo.xcodeproj -scheme CalendarTodo -configurat
 xcodebuild build -project CalendarTodo.xcodeproj -scheme CalendarTodo -configuration Release -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO
 ```
 
-## 素序 · SuSuite 原生效率生态
+## 素序 · SuSuite 原生效率生态（1 + 4）
 
-CalendarTodo 是零依赖、纯本地 macOS 效率四件套 [素序 · SuSuite](https://wanglinwuying.github.io/SuSuite/)（[总览仓库](https://github.com/wangLinWuYing/SuSuite)）的规划与专注中枢，四款单品均可独立使用，组合安装可自动激活双向联动与跨应用浅色/深色外观同步：
+CalendarTodo 是开源免费本地效率生态 [素序 · SuSuite（1 + 4）](https://wanglinwuying.github.io/SuSuite/)（[总览仓库](https://github.com/wangLinWuYing/SuSuite)）的规划与专注中枢，五款单品均可独立使用，组合安装可自动激活双向联动与跨应用浅色/深色外观同步：
 
 | 应用 | 定位 | 与 CalendarTodo 的联动 |
+| --- | --- | --- |
+| [素序工作台](https://github.com/wangLinWuYing/personal-workbench) | 项目总控 · 窗口布局 · 七日作品集 | 工作台「一键 25 分钟专注仪式」与车票待办直通 CalendarTodo |
 | --- | --- | --- |
 | [ClipStack](https://github.com/wangLinWuYing/ClipStack) | 剪贴板历史 · OCR · 粘贴栈 | `⌘K` 任意历史一键转待办；会前提醒自动触发 ClipStack 隐身防共享屏幕暴露 |
 | **CalendarTodo**（当前） | 屏幕边缘日程 · 待办 · 番茄钟 | 广播专注与会前事件，聚合三方数据一键导出周报并拉起 MarkWrite |
