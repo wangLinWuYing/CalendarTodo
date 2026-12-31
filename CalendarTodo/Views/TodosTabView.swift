@@ -106,6 +106,19 @@ struct TodosTab: View {
                     TipStrip(icon: "hand.tap", text: "双击待办可编辑，悬停可快速完成、修改或删除")
                     if items.isEmpty {
                         EmptyState(icon: "tray", text: "没有事项", detail: emptyDetail)
+                        if vm.todos.isEmpty && query.isEmpty {
+                            Button {
+                                seedStarterTodos()
+                            } label: {
+                                Label("导入 3 条示例待办（快速体验）", systemImage: "sparkles")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(Color.accentColor.opacity(0.12), in: Capsule())
+                                    .foregroundColor(.accentColor)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     } else {
                         ForEach(items) { TodoDetailRow(item: $0) }
                     }
@@ -140,6 +153,16 @@ struct TodosTab: View {
                 listIdentifier: selectedListID,
                 recurrence: parsed.recurrence ?? .none
             )
+        }
+    }
+
+    private func seedStarterTodos() {
+        let now = Date()
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now
+        withAnimation {
+            vm.addTodo(title: "整理今日最重要的 3 件事", date: now, priority: .high, listIdentifier: selectedListID)
+            vm.addTodo(title: "开启 25 分钟细雨专注番茄钟", date: now, priority: .medium, listIdentifier: selectedListID)
+            vm.addTodo(title: "明天上午核对本周日程安排", date: tomorrow, priority: .low, listIdentifier: selectedListID)
         }
     }
 
